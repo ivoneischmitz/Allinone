@@ -1,4 +1,5 @@
 const { app, BaseWindow, WebContentsView, Menu, Tray, dialog, ipcMain, nativeImage, session, shell } = require("electron");
+const { spawn } = require("node:child_process");
 const { randomUUID } = require("node:crypto");
 const fs = require("node:fs");
 const path = require("node:path");
@@ -153,7 +154,36 @@ function abrirNoNavegador(url) {
     }
 }
 
+function navegadorDoSistema() {
+    const pastas = [process.env["ProgramFiles(x86)"], process.env.ProgramFiles, process.env.LOCALAPPDATA].filter(Boolean);
+    const candidatos = [
+        ...pastas.map((p) => path.join(p, "Microsoft", "Edge", "Application", "msedge.exe")),
+        ...pastas.map((p) => path.join(p, "Google", "Chrome", "Application", "chrome.exe")),
+    ];
+    return candidatos.find((caminho) => fs.existsSync(caminho));
+}
+
+/** Serviço externo: abre no Edge ou Chrome em modo app (janela própria, sem abas); sem eles, no navegador padrão. */
+function abrirExterno(conta) {
+    const url = TIPOS[conta.tipo].url;
+    const executavel = navegadorDoSistema();
+    if (!executavel) return abrirNoNavegador(url);
+    const processo = spawn(executavel, [`--app=${url}`], { detached: true, stdio: "ignore" });
+    processo.on("error", () => abrirNoNavegador(url));
+    processo.unref();
+}
+
+function escolher(id) {
+    const aba = abas.get(id);
+    if (aba && !aba.view) abrirExterno(aba.conta);
+    else mostrar(id);
+}
+
 function criarAba(conta) {
+    if (TIPOS[conta.tipo].externo) {
+        abas.set(conta.id, { conta, view: null, naoLidas: 0 });
+        return;
+    }
     prepararSessao(conta);
     const view = new WebContentsView({
         webPreferences: {
@@ -187,9 +217,9 @@ function criarAba(conta) {
 }
 
 function mostrar(id) {
-    if (id !== TODAS && !abas.has(id)) id = TODAS;
+    if (id !== TODAS && !abas.get(id)?.view) id = TODAS;
     config.ativa = id;
-    for (const [idAba, aba] of abas) aba.view.setVisible(idAba === id);
+    for (const [idAba, aba] of abas) aba.view?.setVisible(idAba === id);
     caixa.setVisible(id === TODAS);
     if (id === TODAS) {
         vistasAte = Date.now();
@@ -206,7 +236,7 @@ function posicionar() {
     const conteudo = { x: LARGURA_BARRA, y: 0, width: Math.max(0, width - LARGURA_BARRA), height };
     barra.setBounds({ x: 0, y: 0, width: LARGURA_BARRA, height });
     caixa.setBounds(conteudo);
-    for (const { view } of abas.values()) view.setBounds(conteudo);
+    for (const { view } of abas.values()) view?.setBounds(conteudo);
 }
 
 function enviarEstado() {
@@ -225,12 +255,19 @@ function enviarEstado() {
 }
 
 function adicionarConta(tipo) {
+    // O serviço externo usa o login do Edge: uma segunda aba abriria a mesma conta.
+    const externoExistente = TIPOS[tipo].externo && config.contas.find((c) => c.tipo === tipo);
+    if (externoExistente) return abrirExterno(externoExistente);
     let n = 1;
     while (config.contas.some((c) => c.id === `${tipo}-${n}`)) n++;
     const conta = { id: `${tipo}-${n}`, tipo, nome: n === 1 ? TIPOS[tipo].nome : `${TIPOS[tipo].nome} ${n}` };
     config.contas.push(conta);
     criarAba(conta);
-    mostrar(conta.id);
+    if (TIPOS[tipo].externo) {
+        salvarConfig();
+        enviarEstado();
+    }
+    escolher(conta.id);
 }
 
 async function confirmar(mensagem, detalhe, botao) {
@@ -269,9 +306,11 @@ async function removerAba(id) {
         "Remover",
     );
     if (!ok) return;
-    await aba.view.webContents.session.clearStorageData();
-    janela.contentView.removeChildView(aba.view);
-    aba.view.webContents.close();
+    if (aba.view) {
+        await aba.view.webContents.session.clearStorageData();
+        janela.contentView.removeChildView(aba.view);
+        aba.view.webContents.close();
+    }
     abas.delete(id);
     esquecerMensagensDa(id);
     config.contas = config.contas.filter((c) => c.id !== id);
@@ -281,6 +320,14 @@ async function removerAba(id) {
 function menuDaConta(id) {
     const aba = abas.get(id);
     if (!aba) return;
+    if (!aba.view) {
+        Menu.buildFromTemplate([
+            { label: "Abrir no navegador", click: () => abrirExterno(aba.conta) },
+            { type: "separator" },
+            { label: "Remover botão…", click: () => void removerAba(id) },
+        ]).popup({ window: janela });
+        return;
+    }
     Menu.buildFromTemplate([
         { label: "Recarregar", click: () => aba.view.webContents.reload() },
         { label: "Sair da conta…", click: () => void sairDaConta(id) },
@@ -355,11 +402,11 @@ function criarBandeja() {
 // Só a barra lateral fala com o processo principal.
 const daBarra = (evento) => evento.sender === barra?.webContents;
 
-ipcMain.on("selecionar", (evento, id) => daBarra(evento) && typeof id === "string" && mostrar(id));
+ipcMain.on("selecionar", (evento, id) => daBarra(evento) && typeof id === "string" && escolher(id));
 ipcMain.on("menu-da-conta", (evento, id) => daBarra(evento) && typeof id === "string" && menuDaConta(id));
 ipcMain.on("adicionar", (evento) => daBarra(evento) && menuAdicionar());
 const daCaixa = (evento) => evento.sender === caixa?.webContents;
-const abaDoRemetente = (evento) => [...abas.values()].find((a) => a.view.webContents === evento.sender);
+const abaDoRemetente = (evento) => [...abas.values()].find((a) => a.view?.webContents === evento.sender);
 
 ipcMain.on("abrir-mensagem", (evento, id) => daCaixa(evento) && typeof id === "string" && abrirMensagem(id));
 ipcMain.on("limpar-mensagens", (evento) => daCaixa(evento) && void limparMensagens());

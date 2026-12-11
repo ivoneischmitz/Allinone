@@ -12,11 +12,17 @@ O projeto tem dois jeitos de juntar os mensageiros:
 
 Cada serviço (WhatsApp, Telegram, Instagram e Messenger) abre a versão web oficial numa aba. O login é
 o de sempre (no WhatsApp, ler o QR code) e fica guardado só neste computador. O Signal fica de fora porque
-não tem versão web, e o Google Chat porque o Google recusa login dentro de navegadores embutidos.
+não tem versão web.
 Na tela de login do Instagram e do Messenger, o Windows pode abrir "Escolher uma chave de acesso": é a
 Meta oferecendo login por passkey. Cancele para entrar com senha.
 
-- **Instalar:** gere o instalador (abaixo) e rode `desktop\dist\AppMensagens Setup 0.2.0.exe`. O Windows
+**Google Chat (GC ↗):** o Google recusa login dentro de navegadores embutidos, então o botão GC abre o
+Google Chat no Microsoft Edge (ou no Chrome, se não houver Edge) em modo app: uma janela própria, sem abas
+nem barra de endereço, com o login da sua conta do Edge. Por ficar fora do programa, as mensagens dele não
+entram em "Todas" nem no contador; as notificações são as do Edge. Em quem já tinha o programa instalado,
+o botão aparece pelo **＋ → Adicionar Google Chat**.
+
+- **Instalar:** gere o instalador (abaixo) e rode `desktop\dist\AppMensagens Setup 0.3.0.exe`. O Windows
   pode avisar que o editor é desconhecido, porque o instalador não tem assinatura digital.
 - **Todas as mensagens (☰):** uma caixa de entrada única. Cada mensagem nova aparece com o selo e a cor
   do serviço de onde veio (WA, TG, IG, FB), e dá para filtrar por serviço. Clicar numa mensagem abre o
