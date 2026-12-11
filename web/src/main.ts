@@ -35,8 +35,11 @@ async function carregarConfigServidor(): Promise<void> {
     }
 }
 
-// O que a pessoa digitou em "Servidor" sobrevive a um login que falhou.
+// O que a pessoa digitou em "Usuário" e "Servidor" sobrevive a um login que falhou.
 let servidorDigitado: string | null = null;
+let usuarioDigitado = "";
+
+const escaparAtributo = (texto: string) => texto.replace(/[&"<]/g, (c) => `&#${c.charCodeAt(0)};`);
 
 function telaLogin(erro?: string): void {
     const servidor = servidorDigitado ?? servidorPadrao();
@@ -46,11 +49,12 @@ function telaLogin(erro?: string): void {
           <img src="/icone.svg" alt="" width="64" height="64" />
           <h1>AppMensagens</h1>
           <p>WhatsApp, Telegram, Instagram, Messenger e Signal numa caixa de entrada só.</p>
-          <label>Usuário<input name="usuario" autocomplete="username" required autofocus /></label>
-          <label>Senha<input name="senha" type="password" autocomplete="current-password" required /></label>
-          <details>
+          <label>Usuário ou e-mail<input name="usuario" autocomplete="username" required ${usuarioDigitado ? "" : "autofocus"}
+                 value="${escaparAtributo(usuarioDigitado)}" /></label>
+          <label>Senha<input name="senha" type="password" autocomplete="current-password" required ${usuarioDigitado ? "autofocus" : ""} /></label>
+          <details ${erro ? "open" : ""}>
             <summary>Servidor</summary>
-            <label>Endereço do servidor Matrix<input name="servidor" type="url" value="${servidor.replace(/[&"<]/g, (c) => `&#${c.charCodeAt(0)};`)}"
+            <label>Endereço do servidor Matrix<input name="servidor" type="url" value="${escaparAtributo(servidor)}"
                    placeholder="https://matrix.seudominio.com" required /></label>
             <small class="dica" hidden>Não há servidor Matrix neste endereço. Informe o endereço HTTPS do seu servidor.</small>
           </details>
@@ -63,6 +67,7 @@ function telaLogin(erro?: string): void {
         e.preventDefault();
         const dados = new FormData(form);
         servidorDigitado = String(dados.get("servidor"));
+        usuarioDigitado = String(dados.get("usuario"));
         const botao = form.querySelector("button")!;
         botao.disabled = true;
         botao.textContent = "Entrando…";

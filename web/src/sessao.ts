@@ -55,12 +55,24 @@ export async function ehServidorMatrix(baseUrl: string): Promise<boolean> {
 export async function entrar(baseUrl: string, usuario: string, senha: string): Promise<Sessao> {
     const url = baseUrl.replace(/\/+$/, "");
     const temporario = createClient({ baseUrl: url });
-    const resposta = await temporario.loginRequest({
-        type: "m.login.password",
-        identifier: { type: "m.id.user", user: usuario.trim() },
-        password: senha,
-        initial_device_display_name: `AppMensagens (${navigator.platform || "web"})`,
-    });
+    const login = usuario.trim();
+    // "nome@dominio" sem ":" é e-mail; "@nome:servidor" e "nome" são ID do Matrix.
+    const ehEmail = /^[^@\s:]+@[^@\s:]+\.[^@\s:]+$/.test(login);
+    const resposta = await temporario
+        .loginRequest({
+            type: "m.login.password",
+            identifier: ehEmail
+                ? { type: "m.id.thirdparty", medium: "email", address: login }
+                : { type: "m.id.user", user: login },
+            password: senha,
+            initial_device_display_name: `AppMensagens (${navigator.platform || "web"})`,
+        })
+        .catch((falha: { errcode?: string }) => {
+            // O matrix.org, por exemplo, responde M_UNKNOWN "Unsupported login identifier" ao e-mail.
+            if (ehEmail && falha?.errcode !== "M_FORBIDDEN" && falha?.errcode !== "M_LIMIT_EXCEEDED")
+                throw new Error("Este servidor não aceita entrar com e-mail. Use o nome de usuário (sem @ e sem :servidor).");
+            throw falha;
+        });
     const sessao: Sessao = {
         baseUrl: url,
         userId: resposta.user_id,
