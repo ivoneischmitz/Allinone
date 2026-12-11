@@ -12,10 +12,21 @@ O projeto tem dois jeitos de juntar os mensageiros:
 
 Cada serviço (WhatsApp, Telegram, Instagram e Messenger) abre a versão web oficial numa aba. O login é
 o de sempre (no WhatsApp, ler o QR code) e fica guardado só neste computador. O Signal fica de fora porque
-não tem versão web.
+não tem versão web, e o Google Chat porque o Google recusa login dentro de navegadores embutidos.
+Na tela de login do Instagram e do Messenger, o Windows pode abrir "Escolher uma chave de acesso": é a
+Meta oferecendo login por passkey. Cancele para entrar com senha.
 
-- **Instalar:** gere o instalador (abaixo) e rode `desktop\dist\AppMensagens Setup 0.1.0.exe`. O Windows
+- **Instalar:** gere o instalador (abaixo) e rode `desktop\dist\AppMensagens Setup 0.2.0.exe`. O Windows
   pode avisar que o editor é desconhecido, porque o instalador não tem assinatura digital.
+- **Todas as mensagens (☰):** uma caixa de entrada única. Cada mensagem nova aparece com o selo e a cor
+  do serviço de onde veio (WA, TG, IG, FB), e dá para filtrar por serviço. Clicar numa mensagem abre o
+  serviço já na conversa. A caixa é montada a partir das notificações dos serviços, então:
+  - só entra o que chega com o programa aberto, sem o histórico antigo;
+  - a conversa que está aberta na tela não gera notificação, então não entra;
+  - com a prévia do texto desligada no serviço, aparece só o aviso genérico.
+
+  A cópia das últimas 500 mensagens fica em `%APPDATA%\AppMensagens\mensagens.json`. O botão **Limpar**
+  apaga essa cópia, e sair de uma conta ou remover a aba apaga as mensagens daquela conta.
 - **Não lidas:** o número aparece em cada aba e no título da janela. Vem do título da página do serviço
   ("(3) WhatsApp"), então só funciona nos serviços que mostram o número no título.
 - **Notificações:** são as do próprio serviço. Clicar numa delas abre a aba dele.

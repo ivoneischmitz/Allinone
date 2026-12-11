@@ -1,6 +1,15 @@
 const lista = document.getElementById("contas");
+const todas = document.getElementById("todas");
 
 document.getElementById("adicionar").addEventListener("click", () => window.appMensagens.adicionar());
+todas.addEventListener("click", () => window.appMensagens.selecionar("todas"));
+
+function contador(numero) {
+    const elemento = document.createElement("span");
+    elemento.className = "contador";
+    elemento.textContent = numero > 99 ? "99+" : String(numero);
+    return elemento;
+}
 
 lista.addEventListener("click", (evento) => {
     const botao = evento.target.closest("button[data-id]");
@@ -14,7 +23,10 @@ lista.addEventListener("contextmenu", (evento) => {
     window.appMensagens.menuDaConta(botao.dataset.id);
 });
 
-window.appMensagens.aoMudarEstado(({ contas, ativa }) => {
+window.appMensagens.aoMudarEstado(({ contas, ativa, novas }) => {
+    todas.className = ativa === "todas" ? "conta ativa" : "conta";
+    todas.replaceChildren("☰", ...(novas ? [contador(novas)] : []));
+    todas.title = novas ? `Todas as mensagens · ${novas} nova(s)` : "Todas as mensagens";
     lista.replaceChildren(
         ...contas.map((conta) => {
             const botao = document.createElement("button");
@@ -23,12 +35,7 @@ window.appMensagens.aoMudarEstado(({ contas, ativa }) => {
             botao.style.setProperty("--cor", conta.cor);
             botao.title = `${conta.nome}${conta.naoLidas ? ` · ${conta.naoLidas} não lida(s)` : ""}\nBotão direito: recarregar, sair da conta, remover`;
             botao.textContent = conta.sigla;
-            if (conta.naoLidas) {
-                const contador = document.createElement("span");
-                contador.className = "contador";
-                contador.textContent = conta.naoLidas > 99 ? "99+" : String(conta.naoLidas);
-                botao.append(contador);
-            }
+            if (conta.naoLidas) botao.append(contador(conta.naoLidas));
             return botao;
         }),
     );

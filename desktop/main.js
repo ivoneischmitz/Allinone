@@ -1,10 +1,14 @@
 const { app, BaseWindow, WebContentsView, Menu, Tray, dialog, ipcMain, nativeImage, session, shell } = require("electron");
+const { randomUUID } = require("node:crypto");
 const fs = require("node:fs");
 const path = require("node:path");
 const { TIPOS, naoLidasDoTitulo } = require("./servicos");
 
 const LARGURA_BARRA = 72;
 const ICONE = path.join(__dirname, "icone.png");
+/** Aba da caixa de entrada única, com as mensagens de todos os serviços. */
+const TODAS = "todas";
+const MAXIMO_MENSAGENS = 500;
 
 if (!app.requestSingleInstanceLock()) app.quit();
 
@@ -12,12 +16,18 @@ if (!app.requestSingleInstanceLock()) app.quit();
 let janela;
 /** @type {WebContentsView} */
 let barra;
+/** @type {WebContentsView} */
+let caixa;
 let bandeja;
 let saindo = false;
 let totalAnterior = 0;
 /** id da conta -> { conta, view, naoLidas } */
 const abas = new Map();
 let config;
+/** Mensagens copiadas das notificações, da mais antiga para a mais nova. */
+let mensagens = [];
+/** Mensagens que chegaram depois desta hora contam como novas na aba "Todas". */
+let vistasAte = Date.now();
 
 // ---------- contas (abas) guardadas entre aberturas ----------
 
@@ -37,6 +47,78 @@ function lerConfig() {
 
 function salvarConfig() {
     fs.writeFileSync(arquivoConfig(), JSON.stringify(config, null, 2));
+}
+
+// ---------- caixa de entrada "Todas" ----------
+
+const arquivoMensagens = () => path.join(app.getPath("userData"), "mensagens.json");
+
+function lerMensagens() {
+    try {
+        const lido = JSON.parse(fs.readFileSync(arquivoMensagens(), "utf8"));
+        mensagens = Array.isArray(lido.mensagens) ? lido.mensagens.filter((m) => m && TIPOS[m.tipo]) : [];
+        vistasAte = Number(lido.vistasAte) || Date.now();
+    } catch {
+        mensagens = [];
+    }
+}
+
+let gravacaoPendente;
+function salvarMensagens() {
+    clearTimeout(gravacaoPendente);
+    gravacaoPendente = setTimeout(
+        () => fs.writeFile(arquivoMensagens(), JSON.stringify({ vistasAte, mensagens }), () => undefined),
+        1000,
+    );
+}
+
+const textoLimitado = (valor, limite) => (typeof valor === "string" ? valor.slice(0, limite) : "");
+
+function receberNotificacao(aba, dados) {
+    const titulo = textoLimitado(dados?.titulo, 200);
+    const corpo = textoLimitado(dados?.corpo, 2000);
+    if (!titulo && !corpo) return;
+    const icone = textoLimitado(dados?.icone, 100_000);
+    mensagens.push({
+        id: randomUUID(),
+        conta: aba.conta.id,
+        tipo: aba.conta.tipo,
+        nomeConta: aba.conta.nome,
+        ref: textoLimitado(dados?.ref, 40),
+        titulo,
+        corpo,
+        icone: /^data:image\/(png|jpeg|webp|gif);base64,/.test(icone) ? icone : "",
+        quando: Date.now(),
+    });
+    if (mensagens.length > MAXIMO_MENSAGENS) mensagens = mensagens.slice(-MAXIMO_MENSAGENS);
+    if (config.ativa === TODAS) vistasAte = Date.now();
+    salvarMensagens();
+    enviarEstado();
+}
+
+function esquecerMensagensDa(conta) {
+    mensagens = mensagens.filter((m) => m.conta !== conta);
+    salvarMensagens();
+}
+
+function abrirMensagem(id) {
+    const mensagem = mensagens.find((m) => m.id === id);
+    const aba = mensagem && abas.get(mensagem.conta);
+    if (!aba) return;
+    mostrar(aba.conta.id);
+    if (mensagem.ref) aba.view.webContents.send("abrir-notificacao", mensagem.ref);
+}
+
+async function limparMensagens() {
+    const ok = await confirmar(
+        "Limpar a caixa de entrada Todas?",
+        "Apaga deste computador a cópia das mensagens. As conversas nos serviços não são tocadas.",
+        "Limpar",
+    );
+    if (!ok) return;
+    mensagens = [];
+    salvarMensagens();
+    enviarEstado();
 }
 
 // ---------- abas dos serviços ----------
@@ -105,25 +187,37 @@ function criarAba(conta) {
 }
 
 function mostrar(id) {
-    if (!abas.has(id)) id = config.contas[0]?.id ?? null;
+    if (id !== TODAS && !abas.has(id)) id = TODAS;
     config.ativa = id;
     for (const [idAba, aba] of abas) aba.view.setVisible(idAba === id);
+    caixa.setVisible(id === TODAS);
+    if (id === TODAS) {
+        vistasAte = Date.now();
+        salvarMensagens();
+    }
     posicionar();
-    if (id) abas.get(id).view.webContents.focus();
+    (id === TODAS ? caixa : abas.get(id).view).webContents.focus();
     salvarConfig();
     enviarEstado();
 }
 
 function posicionar() {
     const { width, height } = janela.getContentBounds();
+    const conteudo = { x: LARGURA_BARRA, y: 0, width: Math.max(0, width - LARGURA_BARRA), height };
     barra.setBounds({ x: 0, y: 0, width: LARGURA_BARRA, height });
-    for (const { view } of abas.values()) view.setBounds({ x: LARGURA_BARRA, y: 0, width: Math.max(0, width - LARGURA_BARRA), height });
+    caixa.setBounds(conteudo);
+    for (const { view } of abas.values()) view.setBounds(conteudo);
 }
 
 function enviarEstado() {
     const contas = config.contas.map((c) => ({ ...c, ...TIPOS[c.tipo], url: undefined, naoLidas: abas.get(c.id)?.naoLidas ?? 0 }));
     const total = contas.reduce((soma, c) => soma + c.naoLidas, 0);
-    barra.webContents.send("estado", { contas, ativa: config.ativa });
+    const novas = mensagens.filter((m) => m.quando > vistasAte).length;
+    barra.webContents.send("estado", { contas, ativa: config.ativa, novas });
+    caixa.webContents.send("mensagens", {
+        mensagens: mensagens.map((m) => ({ ...m, ...TIPOS[m.tipo], url: undefined, nova: m.quando > vistasAte })),
+        contas,
+    });
     janela.setTitle(total ? `(${total}) AppMensagens` : "AppMensagens");
     bandeja?.setToolTip(total ? `AppMensagens: ${total} não lida(s)` : "AppMensagens");
     if (total > totalAnterior && !janela.isFocused()) janela.flashFrame(true);
@@ -161,7 +255,9 @@ async function sairDaConta(id) {
     );
     if (!ok) return;
     await aba.view.webContents.session.clearStorageData();
+    esquecerMensagensDa(id);
     void aba.view.webContents.loadURL(TIPOS[aba.conta.tipo].url);
+    enviarEstado();
 }
 
 async function removerAba(id) {
@@ -177,8 +273,9 @@ async function removerAba(id) {
     janela.contentView.removeChildView(aba.view);
     aba.view.webContents.close();
     abas.delete(id);
+    esquecerMensagensDa(id);
     config.contas = config.contas.filter((c) => c.id !== id);
-    mostrar(config.ativa === id ? config.contas[0]?.id : config.ativa);
+    mostrar(config.ativa === id ? TODAS : config.ativa);
 }
 
 function menuDaConta(id) {
@@ -219,8 +316,18 @@ function criarJanela() {
     barra.webContents.on("did-finish-load", enviarEstado);
     void barra.webContents.loadFile(path.join(__dirname, "barra", "index.html"));
 
+    caixa = new WebContentsView({
+        webPreferences: { preload: path.join(__dirname, "caixa", "preload.js"), contextIsolation: true, sandbox: true },
+    });
+    caixa.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+    caixa.webContents.on("will-navigate", (evento) => evento.preventDefault());
+    caixa.setVisible(false);
+    janela.contentView.addChildView(caixa);
+    caixa.webContents.on("did-finish-load", enviarEstado);
+    void caixa.webContents.loadFile(path.join(__dirname, "caixa", "index.html"));
+
     for (const conta of config.contas) criarAba(conta);
-    mostrar(config.ativa);
+    mostrar(config.ativa ?? TODAS);
 
     janela.on("resize", posicionar);
     janela.on("focus", () => janela.flashFrame(false));
@@ -251,20 +358,36 @@ const daBarra = (evento) => evento.sender === barra?.webContents;
 ipcMain.on("selecionar", (evento, id) => daBarra(evento) && typeof id === "string" && mostrar(id));
 ipcMain.on("menu-da-conta", (evento, id) => daBarra(evento) && typeof id === "string" && menuDaConta(id));
 ipcMain.on("adicionar", (evento) => daBarra(evento) && menuAdicionar());
+const daCaixa = (evento) => evento.sender === caixa?.webContents;
+const abaDoRemetente = (evento) => [...abas.values()].find((a) => a.view.webContents === evento.sender);
+
+ipcMain.on("abrir-mensagem", (evento, id) => daCaixa(evento) && typeof id === "string" && abrirMensagem(id));
+ipcMain.on("limpar-mensagens", (evento) => daCaixa(evento) && void limparMensagens());
+ipcMain.on("notificacao-nova", (evento, dados) => {
+    const aba = abaDoRemetente(evento);
+    if (aba) receberNotificacao(aba, dados);
+});
 ipcMain.on("notificacao-clicada", (evento) => {
-    const aba = [...abas.values()].find((a) => a.view.webContents === evento.sender);
+    const aba = abaDoRemetente(evento);
     if (!aba) return;
     mostrarJanela();
     mostrar(aba.conta.id);
 });
 
 app.on("second-instance", () => janela && mostrarJanela());
-app.on("before-quit", () => (saindo = true));
+app.on("before-quit", () => {
+    saindo = true;
+    if (gravacaoPendente) {
+        clearTimeout(gravacaoPendente);
+        fs.writeFileSync(arquivoMensagens(), JSON.stringify({ vistasAte, mensagens }));
+    }
+});
 app.on("window-all-closed", () => app.quit());
 
 app.whenReady().then(() => {
     app.setAppUserModelId("com.appmensagens.desktop");
     config = lerConfig();
+    lerMensagens();
     criarJanela();
     criarBandeja();
 });

@@ -24,3 +24,5 @@ button.ativa::before {
     background: #f85149; color: #fff; font-size: 11px; line-height: 20px; text-align: center; box-shadow: 0 0 0 2px var(--fundo);
 }
 .acao { color: var(--texto); font-size: 22px; font-weight: 400; }
+.topo { padding: 6px 10px 10px; border-bottom: 1px solid var(--fundo-botao); }
+#todas { --cor: var(--destaque); font-size: 20px; }
