@@ -33,10 +33,30 @@ window.appMensagens.aoMudarEstado(({ contas, ativa, novas }) => {
             botao.dataset.id = conta.id;
             botao.className = conta.id === ativa ? "conta ativa" : "conta";
             botao.style.setProperty("--cor", conta.cor);
-            botao.title = `${conta.nome}${conta.naoLidas ? ` · ${conta.naoLidas} não lida(s)` : ""}\nBotão direito: recarregar, sair da conta, remover`;
-            botao.textContent = conta.sigla;
+            const servico = conta.renomeada ? ` (${conta.nomeServico})` : "";
+            botao.title = `${conta.nome}${servico}${conta.naoLidas ? ` · ${conta.naoLidas} não lida(s)` : ""}\nBotão direito: renomear, mudar a imagem, recarregar, sair, remover`;
+            if (conta.imagem) {
+                // Com imagem, o selo do serviço fica no canto, para continuar dando para saber qual é.
+                const imagem = document.createElement("img");
+                imagem.src = conta.imagem;
+                imagem.alt = "";
+                const selo = document.createElement("span");
+                selo.className = "selo";
+                selo.textContent = conta.sigla;
+                botao.classList.add("com-imagem");
+                botao.append(imagem, selo);
+            } else {
+                botao.textContent = conta.sigla;
+            }
             if (conta.naoLidas) botao.append(contador(conta.naoLidas));
-            return botao;
+            if (!conta.renomeada) return botao;
+            const item = document.createElement("div");
+            item.className = "item";
+            const rotulo = document.createElement("span");
+            rotulo.className = "rotulo";
+            rotulo.textContent = conta.nome;
+            item.append(botao, rotulo);
+            return item;
         }),
     );
 });

@@ -1,4 +1,4 @@
-const { app, BaseWindow, WebContentsView, Menu, Tray, dialog, ipcMain, nativeImage, screen, session, shell } = require("electron");
+const { app, BaseWindow, BrowserWindow, WebContentsView, Menu, Tray, dialog, ipcMain, nativeImage, screen, session, shell } = require("electron");
 const { randomUUID } = require("node:crypto");
 const fs = require("node:fs");
 const path = require("node:path");
@@ -34,11 +34,22 @@ let vistasAte = Date.now();
 
 const arquivoConfig = () => path.join(app.getPath("userData"), "contas.json");
 
+const MAXIMO_NOME = 40;
+const LADO_IMAGEM = 96;
+const imagemValida = (imagem) => typeof imagem === "string" && imagem.length < 200_000 && /^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(imagem);
+
 function lerConfig() {
     try {
         const lido = JSON.parse(fs.readFileSync(arquivoConfig(), "utf8"));
         const contas = Array.isArray(lido.contas)
-            ? lido.contas.filter((c) => c && TIPOS[c.tipo] && /^[a-z]+-\d+$/.test(c.id) && typeof c.nome === "string")
+            ? lido.contas
+                  .filter((c) => c && TIPOS[c.tipo] && /^[a-z]+-\d+$/.test(c.id) && typeof c.nome === "string")
+                  .map(({ id, tipo, nome, imagem }) => ({
+                      id,
+                      tipo,
+                      nome: nome.slice(0, MAXIMO_NOME),
+                      ...(imagemValida(imagem) ? { imagem } : {}),
+                  }))
             : [];
         return { contas, ativa: typeof lido.ativa === "string" ? lido.ativa : null };
     } catch {
@@ -260,7 +271,16 @@ function posicionar() {
 }
 
 function enviarEstado() {
-    const contas = config.contas.map((c) => ({ ...c, ...TIPOS[c.tipo], url: undefined, naoLidas: abas.get(c.id)?.naoLidas ?? 0 }));
+    // O nome e a imagem da conta vêm por último: são os que a pessoa escolheu, por cima dos do serviço.
+    const contas = config.contas.map((c) => ({
+        ...TIPOS[c.tipo],
+        ...c,
+        url: undefined,
+        origens: undefined,
+        nomeServico: TIPOS[c.tipo].nome,
+        renomeada: !nomePadrao(c),
+        naoLidas: abas.get(c.id)?.naoLidas ?? 0,
+    }));
     const total = contas.reduce((soma, c) => soma + c.naoLidas, 0);
     const novas = mensagens.filter((m) => m.quando > vistasAte).length;
     barra.webContents.send("estado", { contas, ativa: config.ativa, novas });
@@ -350,11 +370,98 @@ function menuDaConta(id) {
           }
         : () => aba.view.webContents.reload();
     Menu.buildFromTemplate([
+        { label: "Renomear…", click: () => abrirRenomear(id) },
+        { label: "Mudar imagem…", click: () => void escolherImagem(id) },
+        ...(aba.conta.imagem ? [{ label: "Remover imagem", click: () => trocarImagem(id, undefined) }] : []),
+        { type: "separator" },
         { label: "Recarregar", click: recarregar },
         { label: "Sair da conta…", click: () => void sairDaConta(id) },
         { type: "separator" },
         { label: "Remover aba…", click: () => void removerAba(id) },
     ]).popup({ window: janela });
+}
+
+// ---------- nome e imagem de cada botão ----------
+
+/** Nome dado pelo programa ("WhatsApp", "WhatsApp 2"), e não pela pessoa. */
+function nomePadrao(conta) {
+    const servico = TIPOS[conta.tipo].nome;
+    return conta.nome === servico || (conta.nome.startsWith(`${servico} `) && /^\d+$/.test(conta.nome.slice(servico.length + 1)));
+}
+
+let dialogoRenomear = null;
+let contaRenomeando = null;
+
+function abrirRenomear(id) {
+    const aba = abas.get(id);
+    if (!aba) return;
+    dialogoRenomear?.close();
+    contaRenomeando = id;
+    dialogoRenomear = new BrowserWindow({
+        parent: janela,
+        modal: true,
+        // Tamanho da área útil, sem a moldura do Windows: o formulário tem cerca de 175 px de altura.
+        useContentSize: true,
+        width: 380,
+        height: 184,
+        resizable: false,
+        minimizable: false,
+        maximizable: false,
+        show: false,
+        title: `Renomear ${aba.conta.nome}`,
+        icon: ICONE,
+        autoHideMenuBar: true,
+        webPreferences: { preload: path.join(__dirname, "dialogo", "preload.js"), contextIsolation: true, sandbox: true },
+    });
+    dialogoRenomear.setMenu(null);
+    dialogoRenomear.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+    dialogoRenomear.webContents.on("will-navigate", (evento) => evento.preventDefault());
+    dialogoRenomear.once("ready-to-show", () => dialogoRenomear?.show());
+    dialogoRenomear.on("closed", () => {
+        dialogoRenomear = null;
+        contaRenomeando = null;
+        abas.get(config.ativa)?.encaixe?.focar();
+    });
+    void dialogoRenomear.loadFile(path.join(__dirname, "dialogo", "index.html"), { query: { nome: aba.conta.nome } });
+}
+
+function renomear(id, nome) {
+    const aba = abas.get(id);
+    const limpo = typeof nome === "string" ? nome.trim().slice(0, MAXIMO_NOME) : "";
+    if (!aba || !limpo) return;
+    aba.conta.nome = limpo;
+    for (const m of mensagens) if (m.conta === id) m.nomeConta = limpo;
+    salvarConfig();
+    salvarMensagens();
+    enviarEstado();
+}
+
+async function escolherImagem(id) {
+    const { canceled, filePaths } = await dialog.showOpenDialog(janela, {
+        title: "Escolher a imagem do botão",
+        properties: ["openFile"],
+        filters: [{ name: "Imagens", extensions: ["png", "jpg", "jpeg", "gif", "webp", "bmp", "ico"] }],
+    });
+    if (canceled || !filePaths[0]) return;
+    const original = nativeImage.createFromPath(filePaths[0]);
+    if (original.isEmpty()) {
+        await dialog.showMessageBox(janela, { type: "error", message: "Não consegui abrir essa imagem.", detail: "Use um arquivo PNG, JPG, GIF, WEBP, BMP ou ICO." });
+        return;
+    }
+    // Recorte quadrado do centro, reduzido: o botão tem 48 px, e 96 px cobrem telas com escala de até 200%.
+    const { width, height } = original.getSize();
+    const lado = Math.min(width, height);
+    const quadrada = original.crop({ x: Math.floor((width - lado) / 2), y: Math.floor((height - lado) / 2), width: lado, height: lado });
+    trocarImagem(id, quadrada.resize({ width: LADO_IMAGEM, height: LADO_IMAGEM }).toDataURL());
+}
+
+function trocarImagem(id, imagem) {
+    const aba = abas.get(id);
+    if (!aba) return;
+    if (imagemValida(imagem)) aba.conta.imagem = imagem;
+    else delete aba.conta.imagem;
+    salvarConfig();
+    enviarEstado();
 }
 
 function menuAdicionar() {
@@ -435,6 +542,11 @@ const abaDoRemetente = (evento) => [...abas.values()].find((a) => a.view?.webCon
 
 ipcMain.on("abrir-mensagem", (evento, id) => daCaixa(evento) && typeof id === "string" && abrirMensagem(id));
 ipcMain.on("limpar-mensagens", (evento) => daCaixa(evento) && void limparMensagens());
+ipcMain.on("renomear", (evento, nome) => {
+    if (!dialogoRenomear || evento.sender !== dialogoRenomear.webContents) return;
+    renomear(contaRenomeando, nome);
+    dialogoRenomear.close();
+});
 ipcMain.on("notificacao-nova", (evento, dados) => {
     const aba = abaDoRemetente(evento);
     if (aba) receberNotificacao(aba, dados);

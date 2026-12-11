@@ -29,7 +29,7 @@ cada notificação das páginas do Chat e libera as notificações para elas. Os
 
 Em quem já tinha o programa instalado, a aba aparece pelo **＋ → Adicionar Google Chat**.
 
-- **Instalar:** gere o instalador (abaixo) e rode `desktop\dist\AppMensagens Setup 0.5.0.exe`. O Windows
+- **Instalar:** gere o instalador (abaixo) e rode `desktop\dist\AppMensagens Setup 0.6.0.exe`. O Windows
   pode avisar que o editor é desconhecido, porque o instalador não tem assinatura digital.
 - **Todas as mensagens (☰):** uma caixa de entrada única. Cada mensagem nova aparece com o selo e a cor
   do serviço de onde veio (WA, TG, IG, FB, GC), e dá para filtrar por serviço. Clicar numa mensagem abre o
@@ -46,7 +46,10 @@ Em quem já tinha o programa instalado, a aba aparece pelo **＋ → Adicionar G
 - **Fechar a janela** deixa o programa na bandeja, perto do relógio, ainda recebendo mensagens. Para
   fechar de vez, use o botão direito no ícone da bandeja e escolha **Sair**.
 - **Outra conta do mesmo serviço:** botão **＋**. Cada aba tem o login separado.
-- **Botão direito numa aba:** recarregar, sair da conta ou remover a aba.
+- **Botão direito numa aba:** renomear, mudar a imagem, recarregar, sair da conta ou remover a aba.
+  - O nome novo aparece embaixo do botão, na dica e na caixa Todas.
+  - A imagem é recortada no centro em quadrado e reduzida para 96 px. Ela fica guardada em
+    `%APPDATA%\AppMensagens\contas.json`, e o botão mantém um selo pequeno do serviço no canto (WA, GC…).
 - Links abrem no navegador padrão. O microfone (mensagem de voz) e as notificações são permitidos. A
   câmera, a localização e o resto ficam bloqueados.
 

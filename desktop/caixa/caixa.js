@@ -32,7 +32,7 @@ function desenharFiltros() {
         if (cor) b.style.setProperty("--cor", cor);
         return b;
     };
-    filtros.replaceChildren(botao("todos", "Todos"), ...tipos.map((t) => botao(t.tipo, t.nome, t.cor)));
+    filtros.replaceChildren(botao("todos", "Todos"), ...tipos.map((t) => botao(t.tipo, t.nomeServico, t.cor)));
 }
 
 function desenharLista() {
@@ -81,7 +81,7 @@ function desenharLista() {
         const topo = elemento("span", "linha");
         topo.append(
             elemento("span", "remetente", m.titulo || m.nome),
-            elemento("span", "servico", variasContas ? m.nomeConta : m.nome),
+            elemento("span", "servico", variasContas || (m.nomeConta && m.nomeConta !== m.nome) ? m.nomeConta : m.nome),
             elemento("time", "hora", hora.format(m.quando)),
         );
         texto.append(topo, elemento("span", "corpo", m.corpo));

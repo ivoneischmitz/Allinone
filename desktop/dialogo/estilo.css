@@ -1,0 +1,16 @@
+:root { color-scheme: light dark; --fundo: #ffffff; --texto: #1f2937; --borda: #d1d5db; --suave: #6b7280; --destaque: #5b8def; }
+@media (prefers-color-scheme: dark) { :root { --fundo: #161b22; --texto: #c9d1d9; --borda: #30363d; --suave: #8b949e; } }
+
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body { background: var(--fundo); color: var(--texto); font: 14px "Segoe UI", system-ui, sans-serif; overflow: hidden; }
+form { display: flex; flex-direction: column; gap: 8px; padding: 18px 20px; }
+label { font-weight: 600; }
+input {
+    padding: 8px 10px; border: 1px solid var(--borda); border-radius: 8px; background: transparent; color: inherit; font: inherit;
+}
+input:focus { outline: 2px solid var(--destaque); outline-offset: -1px; border-color: transparent; }
+.dica { margin: 0; color: var(--suave); font-size: 12px; }
+.botoes { display: flex; justify-content: flex-end; gap: 8px; margin-top: 6px; }
+button { padding: 7px 16px; border: 1px solid var(--borda); border-radius: 8px; background: transparent; color: inherit; font: inherit; cursor: pointer; }
+button.principal { background: var(--destaque); border-color: var(--destaque); color: #fff; font-weight: 600; }
