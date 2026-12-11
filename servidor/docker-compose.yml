@@ -1,0 +1,82 @@
+# Servidor do AppMensagens: Matrix (Synapse) + pontes mautrix + caixa de entrada web.
+# Primeira vez: rode `node configurar.mjs` (veja o README). Depois: `docker compose up -d`.
+
+x-ponte: &ponte
+  restart: unless-stopped
+  depends_on:
+    synapse:
+      condition: service_started
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: mensagens
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?defina POSTGRES_PASSWORD no .env}
+      # O Synapse exige collation C.
+      POSTGRES_INITDB_ARGS: --encoding=UTF-8 --lc-collate=C --lc-ctype=C
+    volumes:
+      - ./dados/postgres:/var/lib/postgresql/data
+      - ./postgres/criar-bancos.sql:/docker-entrypoint-initdb.d/criar-bancos.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U mensagens"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  synapse:
+    image: matrixdotorg/synapse:latest
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    volumes:
+      - ./dados/synapse:/data
+
+  web:
+    build: ../web
+    restart: unless-stopped
+    depends_on:
+      - synapse
+    ports:
+      - "${PORTA_WEB:-8080}:80"
+    volumes:
+      # Nome real do bot de cada ponte; gerado pelo configurar.mjs.
+      - ./dados/web-config.json:/usr/share/nginx/html/config.json:ro
+
+  mautrix-whatsapp:
+    <<: *ponte
+    image: dock.mau.dev/mautrix/whatsapp:latest
+    profiles: [whatsapp]
+    volumes:
+      - ./dados/mautrix-whatsapp:/data
+
+  mautrix-telegram:
+    <<: *ponte
+    image: dock.mau.dev/mautrix/telegram:latest
+    profiles: [telegram]
+    volumes:
+      - ./dados/mautrix-telegram:/data
+
+  mautrix-instagram:
+    <<: *ponte
+    # A ponte do Instagram usa o prefixo ig- na tag da imagem meta.
+    image: dock.mau.dev/mautrix/meta:ig-latest
+    profiles: [instagram]
+    volumes:
+      - ./dados/mautrix-instagram:/data
+
+  mautrix-messenger:
+    <<: *ponte
+    image: dock.mau.dev/mautrix/meta:latest
+    profiles: [messenger]
+    volumes:
+      - ./dados/mautrix-messenger:/data
+
+  mautrix-signal:
+    <<: *ponte
+    image: dock.mau.dev/mautrix/signal:latest
+    profiles: [signal]
+    volumes:
+      - ./dados/mautrix-signal:/data

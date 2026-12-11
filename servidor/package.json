@@ -1,0 +1,11 @@
+{
+  "name": "appmensagens-servidor",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "configurar": "node configurar.mjs"
+  },
+  "dependencies": {
+    "yaml": "^2.9.1"
+  }
+}

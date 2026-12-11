@@ -1,0 +1,112 @@
+# AppMensagens
+
+Caixa de entrada única, no navegador, para **WhatsApp, Telegram, Instagram, Messenger e Signal**.
+
+## Como funciona
+
+```
+ navegador (PC ou celular)
+        │  http://seu-servidor:8080
+        ▼
+ ┌───────────── web (nginx) ─────────────┐
+ │  app web da caixa de entrada          │
+ │  /_matrix → Synapse                   │
+ └───────────────────────────────────────┘
+        │
+ Synapse (servidor Matrix) ── Postgres
+        │
+ pontes mautrix ── whatsapp · telegram · instagram · messenger · signal
+        │
+ servidores oficiais de cada serviço (como se fosse mais um "aparelho conectado")
+```
+
+Os sites do WhatsApp e dos outros serviços não deixam ser abertos dentro de outra página. Por isso o app
+não os "embute". Cada **ponte** (mautrix) entra na sua conta como um aparelho conectado e transforma
+cada conversa numa sala Matrix. O app web lê todas essas salas e mostra tudo junto. Você responde dali, e
+a ponte entrega a mensagem no serviço de origem.
+
+| Pasta | O que é |
+|---|---|
+| `servidor/` | `docker-compose.yml` (Synapse, Postgres, pontes e web) e `configurar.mjs`, que prepara tudo na primeira vez |
+| `web/` | O app (TypeScript + Vite + matrix-js-sdk), servido pelo nginx no Docker |
+
+## Subir o servidor
+
+Pré-requisitos: **Docker Desktop** e **Node.js 20+**.
+
+```powershell
+cd servidor
+copy .env.exemplo .env      # e preencha DOMINIO, ADMIN_USUARIO e POSTGRES_PASSWORD
+npm install
+node configurar.mjs         # gera e ajusta as configs do Synapse e das pontes
+docker compose up -d --build
+docker compose exec synapse register_new_matrix_user -c /data/homeserver.yaml -u admin -a http://localhost:8008
+```
+
+Use no último comando o mesmo usuário de `ADMIN_USUARIO`. Depois abra **http://localhost:8080** e entre.
+
+> **`DOMINIO` não muda depois.** Ele faz parte de todos os IDs (`@admin:DOMINIO`). Para trocar, apague
+> `servidor/dados/` e recomece do zero. O `configurar.mjs` recusa a troca para proteger os dados.
+
+## Conectar os serviços
+
+No app, clique em **＋ (Conectar serviços)** e depois em **Conectar** no serviço. O app abre a conversa com o
+bot da ponte e manda o comando de login:
+
+- **WhatsApp, Telegram e Signal:** o bot manda um QR code. Leia com o celular, em *Aparelhos conectados*.
+- **Instagram e Messenger:** o bot pede os cookies da sua sessão no navegador. Siga as instruções dele.
+
+As conversas começam a aparecer em alguns minutos. As pontes trazem as conversas recentes com as últimas
+mensagens.
+
+## Desenvolver o app web
+
+```powershell
+cd web
+npm install
+npm run dev        # http://localhost:5173 — repassa /_matrix para http://localhost:8008
+npm run build      # checagem de tipos (tsc) + bundle em web/dist
+```
+
+Se o Synapse estiver em outro endereço, defina `SYNAPSE_URL` antes do `npm run dev`. Para o Synapse ficar
+acessível em `localhost:8008` durante o desenvolvimento, adicione `ports: ["8008:8008"]` ao serviço
+`synapse` no compose.
+
+## Publicar o app web no Vercel
+
+O Vercel hospeda **só o app web**. O servidor (Synapse, pontes e Postgres) fica ligado o tempo todo e
+guarda dados, então precisa de uma VPS ou do seu PC com Docker. Veja a seção "Acessar de fora de casa".
+
+1. Deixe o servidor acessível por **HTTPS** num domínio seu, ex.: `https://matrix.meudominio.com`. A
+   página do Vercel é HTTPS e o navegador bloqueia chamadas a `http://`. O Synapse já libera CORS, então
+   o app pode falar com ele de outro domínio.
+2. No Vercel: **Add New → Project**, importe este repositório e mantenha a raiz do projeto como diretório.
+   O `vercel.json` já define a instalação, o build e a pasta `web/dist`.
+3. Em **Settings → Environment Variables**, crie:
+   - `VITE_SERVIDOR` = `https://matrix.meudominio.com` (servidor sugerido no login)
+   - `VITE_BOTS` (opcional) = JSON com os bots que fogem do padrão, ex.: `{"messenger":"facebookbot"}`.
+     Os nomes reais aparecem no fim do `node configurar.mjs`.
+4. Faça o deploy. Cada `git push` na branch principal publica de novo.
+
+As variáveis `VITE_*` entram no build. Se mudar alguma, faça um novo deploy.
+
+## Acessar de fora de casa (celular no 4G)
+
+O compose publica só a porta HTTP 8080. Para usar fora da sua rede, ponha HTTPS na frente. O jeito mais
+simples é um **Cloudflare Tunnel** ou um **Caddy** com o seu domínio, apontando para `web:80`. Nesse caso,
+use esse domínio como `DOMINIO` desde o começo.
+**Não exponha o 8080 sem HTTPS:** a senha e o token iriam em texto aberto.
+
+## Limites que você precisa conhecer
+
+- **Termos de uso.** Pontes não oficiais podem ir contra os termos do WhatsApp, Instagram e Messenger. O
+  risco de bloqueio da conta é baixo, mas existe, principalmente no Instagram e no Messenger.
+- **Criptografia.** As mensagens chegam ao *seu* servidor já decifradas pela ponte. Quem controla o
+  servidor consegue lê-las. Mantenha-o só seu. O app não usa criptografia Matrix entre ele e o servidor
+  (as pontes não a ativam por padrão).
+- **WhatsApp.** O celular principal precisa entrar no app de vez em quando (a cada ~14 dias), senão o
+  aparelho conectado é desligado.
+- **Sessão no navegador.** O token de acesso fica no `localStorage`. Use **Sair** em computador
+  compartilhado.
+- **Pontes em `:latest`.** O compose usa a versão mais nova de cada ponte. Para algo estável, fixe a tag
+  de versão (as tags ficam em dock.mau.dev, no projeto de cada ponte) depois que tudo funcionar.
