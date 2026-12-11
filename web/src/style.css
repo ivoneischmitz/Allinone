@@ -51,6 +51,7 @@ a { color: var(--destaque); }
 .login-cartao input:focus { border-color: var(--destaque); }
 .login-cartao summary { cursor: pointer; color: var(--texto-2); font-size: .9rem; margin-bottom: 8px; }
 .login-cartao .erro { color: #f85149; min-height: 1.2em; font-size: .9rem; }
+.login-cartao .dica { display: block; margin-top: 6px; color: #d29922; font-size: .82rem; }
 .login-cartao button, .cartao-acoes button, .convite button {
     padding: 11px 16px; border: 0; border-radius: 10px; background: var(--destaque); color: #fff; font-weight: 600;
 }

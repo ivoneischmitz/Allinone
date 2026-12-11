@@ -30,8 +30,26 @@ export function esquecerSessao(): void {
  * No Docker, o nginx repassa /_matrix, e o servidor é o próprio endereço da página.
  */
 export function servidorPadrao(): string {
-    const doBuild = import.meta.env.VITE_SERVIDOR?.trim();
-    return doBuild ? doBuild.replace(/\/+$/, "") : window.location.origin;
+    return servidorDoBuild() ?? window.location.origin;
+}
+
+export function servidorDoBuild(): string | null {
+    const valor = import.meta.env.VITE_SERVIDOR?.trim();
+    return valor ? valor.replace(/\/+$/, "") : null;
+}
+
+/** Confere se o endereço responde como servidor Matrix (no Vercel, a própria página responde com o index.html). */
+export async function ehServidorMatrix(baseUrl: string): Promise<boolean> {
+    try {
+        const resposta = await fetch(`${baseUrl.replace(/\/+$/, "")}/_matrix/client/versions`, {
+            signal: AbortSignal.timeout(5000),
+        });
+        if (!resposta.ok) return false;
+        const corpo = (await resposta.json()) as { versions?: unknown };
+        return Array.isArray(corpo.versions);
+    } catch {
+        return false;
+    }
 }
 
 export async function entrar(baseUrl: string, usuario: string, senha: string): Promise<Sessao> {

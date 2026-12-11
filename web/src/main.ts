@@ -2,7 +2,17 @@ import "./style.css";
 import { HttpApiEvent, type MatrixClient } from "matrix-js-sdk";
 import { encerrarApp, iniciarApp } from "./app";
 import { aplicarConfigServidor } from "./servicos";
-import { criarCliente, entrar, esquecerSessao, explicarErro, servidorPadrao, sessaoSalva, type Sessao } from "./sessao";
+import {
+    criarCliente,
+    ehServidorMatrix,
+    entrar,
+    esquecerSessao,
+    explicarErro,
+    servidorDoBuild,
+    servidorPadrao,
+    sessaoSalva,
+    type Sessao,
+} from "./sessao";
 
 const raiz = document.querySelector<HTMLElement>("#app")!;
 let client: MatrixClient | null = null;
@@ -25,7 +35,11 @@ async function carregarConfigServidor(): Promise<void> {
     }
 }
 
+// O que a pessoa digitou em "Servidor" sobrevive a um login que falhou.
+let servidorDigitado: string | null = null;
+
 function telaLogin(erro?: string): void {
+    const servidor = servidorDigitado ?? servidorPadrao();
     raiz.innerHTML = `
       <div class="login">
         <form class="login-cartao" id="login">
@@ -36,7 +50,9 @@ function telaLogin(erro?: string): void {
           <label>Senha<input name="senha" type="password" autocomplete="current-password" required /></label>
           <details>
             <summary>Servidor</summary>
-            <label>Endereço do servidor Matrix<input name="servidor" type="url" value="${servidorPadrao()}" required /></label>
+            <label>Endereço do servidor Matrix<input name="servidor" type="url" value="${servidor.replace(/[&"<]/g, (c) => `&#${c.charCodeAt(0)};`)}"
+                   placeholder="https://matrix.seudominio.com" required /></label>
+            <small class="dica" hidden>Não há servidor Matrix neste endereço. Informe o endereço HTTPS do seu servidor.</small>
           </details>
           <div class="erro" role="alert">${erro ? erro.replace(/</g, "&lt;") : ""}</div>
           <button type="submit">Entrar</button>
@@ -46,6 +62,7 @@ function telaLogin(erro?: string): void {
     form.addEventListener("submit", async (e) => {
         e.preventDefault();
         const dados = new FormData(form);
+        servidorDigitado = String(dados.get("servidor"));
         const botao = form.querySelector("button")!;
         botao.disabled = true;
         botao.textContent = "Entrando…";
@@ -56,6 +73,17 @@ function telaLogin(erro?: string): void {
             telaLogin(explicarErro(falha));
         }
     });
+    if (servidorDigitado === null && !servidorDoBuild()) void conferirServidorPadrao(form, servidor);
+}
+
+/** Sem VITE_SERVIDOR, a sugestão é o próprio endereço da página: só vale se ali houver um servidor Matrix (Docker). */
+async function conferirServidorPadrao(form: HTMLFormElement, sugerido: string): Promise<void> {
+    if (await ehServidorMatrix(sugerido)) return;
+    const campo = form.querySelector<HTMLInputElement>('input[name="servidor"]');
+    if (!campo || !form.isConnected || campo.value !== sugerido) return;
+    campo.value = "";
+    form.querySelector("details")!.open = true;
+    form.querySelector<HTMLElement>(".dica")!.hidden = false;
 }
 
 async function abrir(sessao: Sessao): Promise<void> {
