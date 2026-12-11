@@ -8,7 +8,7 @@ import {
     entrar,
     esquecerSessao,
     explicarErro,
-    paginaDaConta,
+    paginasDaConta,
     servidorDoBuild,
     servidorPadrao,
     sessaoSalva,
@@ -25,14 +25,14 @@ async function carregarConfigServidor(): Promise<void> {
         try {
             aplicarConfigServidor({ bots: JSON.parse(bots) });
         } catch {
-            console.warn("VITE_BOTS não é um JSON válido; usando os nomes padrão dos bots.");
+            console.warn("VITE_BOTS não é um JSON válido; nenhuma ponte foi configurada por ele.");
         }
     }
     try {
         const resposta = await fetch("/config.json", { cache: "no-store" });
         if (resposta.ok) aplicarConfigServidor(await resposta.json());
     } catch {
-        // Sem config do servidor, valem os nomes de bot padrão das pontes.
+        // Sem config do servidor, nenhuma ponte fica disponível para conectar.
     }
 }
 
@@ -43,7 +43,17 @@ let usuarioDigitado = "";
 const escaparAtributo = (texto: string) => texto.replace(/[&"<]/g, (c) => `&#${c.charCodeAt(0)};`);
 
 function telaLogin(erro?: string): void {
-    const servidor = servidorDigitado ?? servidorPadrao();
+    // Com VITE_SERVIDOR definida no build, o servidor é fixo e o campo some da tela.
+    const fixo = servidorDoBuild();
+    const servidor = fixo ?? servidorDigitado ?? servidorPadrao();
+    const campoServidor = fixo
+        ? `<input name="servidor" type="hidden" value="${escaparAtributo(fixo)}" />`
+        : `<details ${erro ? "open" : ""}>
+            <summary>Servidor</summary>
+            <label>Endereço do servidor Matrix<input name="servidor" type="url" value="${escaparAtributo(servidor)}"
+                   placeholder="https://matrix.seudominio.com" required /></label>
+            <small class="dica" hidden>Não há servidor Matrix neste endereço. Informe o endereço HTTPS do seu servidor.</small>
+          </details>`;
     raiz.innerHTML = `
       <div class="login">
         <form class="login-cartao" id="login">
@@ -53,15 +63,13 @@ function telaLogin(erro?: string): void {
           <label>Usuário ou e-mail<input name="usuario" autocomplete="username" required ${usuarioDigitado ? "" : "autofocus"}
                  value="${escaparAtributo(usuarioDigitado)}" /></label>
           <label>Senha<input name="senha" type="password" autocomplete="current-password" required ${usuarioDigitado ? "autofocus" : ""} /></label>
-          <details ${erro ? "open" : ""}>
-            <summary>Servidor</summary>
-            <label>Endereço do servidor Matrix<input name="servidor" type="url" value="${escaparAtributo(servidor)}"
-                   placeholder="https://matrix.seudominio.com" required /></label>
-            <small class="dica" hidden>Não há servidor Matrix neste endereço. Informe o endereço HTTPS do seu servidor.</small>
-          </details>
+          ${campoServidor}
           <div class="erro" role="alert">${erro ? erro.replace(/</g, "&lt;") : ""}</div>
           <button type="submit">Entrar</button>
-          <button type="button" class="esqueci">Esqueci a senha</button>
+          <div class="links-conta">
+            <button type="button" class="link-conta" data-pagina="cadastro">Criar conta</button>
+            <button type="button" class="link-conta" data-pagina="conta">Esqueci a senha</button>
+          </div>
           <div class="recuperar" role="status"></div>
         </form>
       </div>`;
@@ -81,12 +89,13 @@ function telaLogin(erro?: string): void {
             telaLogin(explicarErro(falha));
         }
     });
-    form.querySelector(".esqueci")!.addEventListener("click", () => void mostrarRecuperacao(form));
-    if (servidorDigitado === null && !servidorDoBuild()) void conferirServidorPadrao(form, servidor);
+    for (const botao of form.querySelectorAll<HTMLButtonElement>(".link-conta"))
+        botao.addEventListener("click", () => void mostrarPaginaDaConta(form, botao.dataset.pagina === "cadastro"));
+    if (!fixo && servidorDigitado === null) void conferirServidorPadrao(form, servidor);
 }
 
 // Mostra um link em vez de abrir uma aba: window.open depois de um await costuma ser bloqueado.
-async function mostrarRecuperacao(form: HTMLFormElement): Promise<void> {
+async function mostrarPaginaDaConta(form: HTMLFormElement, cadastro: boolean): Promise<void> {
     const campo = form.querySelector<HTMLInputElement>('input[name="servidor"]')!;
     const aviso = form.querySelector<HTMLElement>(".recuperar")!;
     if (!campo.value.trim() || !campo.checkValidity()) {
@@ -96,18 +105,22 @@ async function mostrarRecuperacao(form: HTMLFormElement): Promise<void> {
         return;
     }
     aviso.textContent = "Procurando a página da conta…";
-    const pagina = await paginaDaConta(campo.value.trim());
-    if (!pagina) {
-        aviso.textContent = "Este servidor não tem página para recuperar a senha. Peça ao administrador do servidor para redefini-la.";
+    const paginas = await paginasDaConta(campo.value.trim());
+    if (!paginas) {
+        aviso.textContent = cadastro
+            ? "Este servidor não tem cadastro aberto. Peça uma conta ao administrador do servidor."
+            : "Este servidor não tem página para recuperar a senha. Peça ao administrador do servidor para redefini-la.";
         return;
     }
+    const pagina = cadastro ? paginas.cadastro : paginas.conta;
     aviso.textContent = "";
     const link = document.createElement("a");
     link.href = pagina;
     link.target = "_blank";
     link.rel = "noopener noreferrer";
     link.textContent = `Abrir ${new URL(pagina).host}`;
-    aviso.append("Troque ou recupere a senha na página da conta: ", link, ". Se não estiver conectado lá, use “Forgot password?”.");
+    if (cadastro) aviso.append("Crie a conta com usuário e senha em ", link, ". Depois volte aqui e entre com eles.");
+    else aviso.append("Troque ou recupere a senha na página da conta: ", link, ". Se não estiver conectado lá, use “Forgot password?”.");
 }
 
 /** Sem VITE_SERVIDOR, a sugestão é o próprio endereço da página: só vale se ali houver um servidor Matrix (Docker). */

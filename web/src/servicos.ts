@@ -7,7 +7,10 @@ export interface Servico {
     nome: string;
     cor: string;
     sigla: string;
-    /** Usuário do bot da ponte (o padrão do config.yaml; o /config.json do servidor pode trocar). */
+    /**
+     * ID completo do bot da ponte (@whatsappbot:dominio), só quando a configuração do servidor o informa.
+     * Sem ele não se adivinha nome: num servidor sem a ponte, "@whatsappbot" pode ser a conta de um estranho.
+     */
     bot?: string;
     /** Prefixos dos usuários-fantasma que a ponte cria para os contatos (username_template). */
     prefixos: string[];
@@ -24,7 +27,6 @@ export const SERVICOS: Servico[] = [
         nome: "WhatsApp",
         cor: "#25d366",
         sigla: "WA",
-        bot: "whatsappbot",
         prefixos: ["whatsapp_"],
         protocolos: ["whatsapp"],
         comandoLogin: "login qr",
@@ -35,7 +37,6 @@ export const SERVICOS: Servico[] = [
         nome: "Telegram",
         cor: "#2aabee",
         sigla: "TG",
-        bot: "telegrambot",
         prefixos: ["telegram_"],
         protocolos: ["telegram"],
         comandoLogin: "login qr",
@@ -46,7 +47,6 @@ export const SERVICOS: Servico[] = [
         nome: "Instagram",
         cor: "#e1306c",
         sigla: "IG",
-        bot: "instagrambot",
         prefixos: ["instagram_"],
         protocolos: ["instagram"],
         comandoLogin: "login",
@@ -57,7 +57,6 @@ export const SERVICOS: Servico[] = [
         nome: "Messenger",
         cor: "#0084ff",
         sigla: "FB",
-        bot: "metabot",
         prefixos: ["meta_", "facebook_", "messenger_"],
         protocolos: ["facebook", "messenger", "meta", "facebook-messenger"],
         comandoLogin: "login",
@@ -68,7 +67,6 @@ export const SERVICOS: Servico[] = [
         nome: "Signal",
         cor: "#3a76f0",
         sigla: "SG",
-        bot: "signalbot",
         prefixos: ["signal_"],
         protocolos: ["signal"],
         comandoLogin: "login",
@@ -82,11 +80,18 @@ export function servicoPorId(id: IdServico): Servico {
     return SERVICOS.find((s) => s.id === id) ?? MATRIX;
 }
 
-/** Aplica os nomes de bot que o servidor publicou em /config.json (gerado pelo configurar.mjs). */
-export function aplicarConfigServidor(config: { bots?: Partial<Record<IdServico, string>> }): void {
+/**
+ * Aplica os bots que o servidor publicou em /config.json (gerado pelo configurar.mjs) ou que vieram de VITE_BOTS.
+ * Aceita o ID completo (@bot:dominio) ou só o nome, quando a configuração traz o domínio.
+ */
+export function aplicarConfigServidor(config: { dominio?: unknown; bots?: unknown }): void {
+    if (!config.bots || typeof config.bots !== "object") return;
+    const bots = config.bots as Record<string, unknown>;
+    const dominio = typeof config.dominio === "string" ? config.dominio.trim() : "";
     for (const servico of SERVICOS) {
-        const bot = config.bots?.[servico.id];
-        if (bot) servico.bot = bot;
+        const valor = typeof bots[servico.id] === "string" ? (bots[servico.id] as string).trim() : "";
+        if (/^@[^:\s]+:[^\s]+$/.test(valor)) servico.bot = valor;
+        else if (dominio && /^[^@:\s]+$/.test(valor)) servico.bot = `@${valor}:${dominio}`;
     }
 }
 
@@ -94,9 +99,21 @@ function localpart(userId: string): string {
     return userId.slice(1, userId.indexOf(":") > 0 ? userId.indexOf(":") : undefined);
 }
 
-export function servicoDoUsuario(userId: string): Servico | undefined {
+function dominioDe(userId: string): string {
+    return userId.slice(userId.indexOf(":") + 1);
+}
+
+/** O bot da ponte, se ele for do mesmo servidor da conta: as pontes só criam usuários no próprio servidor. */
+export function botDoServico(servico: Servico, meuDominio: string): string | undefined {
+    return servico.bot && dominioDe(servico.bot) === meuDominio ? servico.bot : undefined;
+}
+
+export function servicoDoUsuario(userId: string, meuDominio: string): Servico | undefined {
+    if (dominioDe(userId) !== meuDominio) return undefined;
     const local = localpart(userId);
-    return SERVICOS.find((s) => s.bot === local || s.prefixos.some((p) => local.startsWith(p)));
+    return SERVICOS.find(
+        (s) => botDoServico(s, meuDominio) && (s.bot === userId || s.prefixos.some((p) => local.startsWith(p))),
+    );
 }
 
 export interface InfoSala {
@@ -128,19 +145,19 @@ function calcular(client: MatrixClient, room: Room, membros: string[]): InfoSala
         }
     }
 
-    const eu = client.getUserId();
+    const eu = client.getUserId() ?? "";
+    const meuDominio = dominioDe(eu);
     const outros = membros.filter((m) => m !== eu);
 
     // 2º: conversa só com o bot da ponte.
     if (outros.length === 1) {
-        const local = localpart(outros[0]);
-        const servico = SERVICOS.find((s) => s.bot === local);
+        const servico = SERVICOS.find((s) => botDoServico(s, meuDominio) === outros[0]);
         if (servico) return { servico, controle: true };
     }
 
     // 3º: algum contato-fantasma da ponte na sala.
     for (const membro of outros) {
-        const servico = servicoDoUsuario(membro);
+        const servico = servicoDoUsuario(membro, meuDominio);
         if (servico) return { servico, controle: false };
     }
     return { servico: MATRIX, controle: false };

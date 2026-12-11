@@ -9,7 +9,7 @@ import {
     type Room,
 } from "matrix-js-sdk";
 import { limparCacheMidia, urlMidia } from "./midia";
-import { infoSala, MATRIX, SERVICOS, servicoPorId, type IdServico, type Servico } from "./servicos";
+import { botDoServico, infoSala, MATRIX, SERVICOS, servicoPorId, type IdServico, type Servico } from "./servicos";
 
 type Filtro = "todos" | IdServico;
 
@@ -524,13 +524,27 @@ export function iniciarApp(raiz: HTMLElement, client: MatrixClient, aoSair: () =
           <div class="conectar">
             <p class="explica">Ao conectar, o app abre uma conversa com o bot da ponte e manda o comando de login.
                O bot responde com o QR code ou com as instruções. Depois de uns minutos, suas conversas aparecem aqui.</p>
+            ${SERVICOS.some((s) => botDoServico(s, meuDominio)) ? "" : `
+              <p class="explica sem-pontes">O servidor <b>${esc(meuDominio)}</b> não tem pontes configuradas para este app.
+                 As pontes rodam no seu próprio servidor (veja o README). Em servidores públicos, como o matrix.org,
+                 não converse com contas que se dizem “bot do WhatsApp”: elas não são pontes e podem ser golpe.</p>`}
             ${SERVICOS.map((s) => {
+                const bot = botDoServico(s, meuDominio);
+                if (!bot) {
+                    return `
+                  <section class="cartao indisponivel" style="--cor:${s.cor}">
+                    <div class="cartao-topo">
+                      <span class="avatar"><span class="iniciais">${s.sigla}</span></span>
+                      <div><h3>${s.nome}</h3><small>Ponte não configurada neste servidor</small></div>
+                    </div>
+                  </section>`;
+                }
                 const controle = salaDeControle(s);
                 return `
                   <section class="cartao" style="--cor:${s.cor}">
                     <div class="cartao-topo">
                       <span class="avatar"><span class="iniciais">${s.sigla}</span></span>
-                      <div><h3>${s.nome}</h3><small>Bot: @${esc(s.bot ?? "?")}:${esc(meuDominio)}</small></div>
+                      <div><h3>${s.nome}</h3><small>Bot: ${esc(bot)}</small></div>
                     </div>
                     <p>${esc(s.comoEntrar ?? "")}</p>
                     <div class="cartao-acoes">
@@ -567,8 +581,8 @@ export function iniciarApp(raiz: HTMLElement, client: MatrixClient, aoSair: () =
     }
 
     async function comandarBot(servico: Servico, comando: string): Promise<string> {
-        if (!servico.bot) throw new Error("bot não configurado");
-        const botId = `@${servico.bot}:${meuDominio}`;
+        const botId = botDoServico(servico, meuDominio);
+        if (!botId) throw new Error("a ponte não está configurada neste servidor");
         let room = salaDeControle(servico);
         if (!room) {
             const { room_id } = await client.createRoom({

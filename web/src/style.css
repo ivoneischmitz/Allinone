@@ -55,10 +55,13 @@ a { color: var(--destaque); }
 .login-cartao button, .cartao-acoes button, .convite button {
     padding: 11px 16px; border: 0; border-radius: 10px; background: var(--destaque); color: #fff; font-weight: 600;
 }
-.login-cartao button.esqueci { padding: 4px; background: none; color: var(--destaque); font-weight: 500; font-size: .9rem; }
+.login-cartao .links-conta { display: flex; justify-content: space-between; gap: 8px; }
+.login-cartao button.link-conta { padding: 4px; background: none; color: var(--destaque); font-weight: 500; font-size: .9rem; }
 .login-cartao .recuperar { font-size: .85rem; color: var(--texto-2); text-align: center; }
 .login-cartao .recuperar:empty { display: none; }
 .login-cartao .recuperar a { color: var(--destaque); }
+.conectar .sem-pontes { border-left: 3px solid #d29922; padding-left: 10px; }
+.cartao.indisponivel { opacity: .55; }
 button:disabled { opacity: .6; cursor: progress; }
 button.secundario { background: var(--fundo-3); color: var(--texto); border: 1px solid var(--borda); }
 

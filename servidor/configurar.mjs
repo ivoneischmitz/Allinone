@@ -182,4 +182,7 @@ Configuração concluída. Próximos passos:
   1. docker compose up -d --build
   2. docker compose exec synapse register_new_matrix_user -c /data/homeserver.yaml -u ${env.ADMIN_USUARIO} -a http://localhost:8008
   3. Abra http://localhost:${env.PORTA_WEB || 8080} e entre com esse usuário.
+
+App web no Vercel: crie a variável VITE_BOTS com este valor:
+  ${JSON.stringify(Object.fromEntries(Object.entries(bots).map(([ponte, bot]) => [ponte, `@${bot}:${env.DOMINIO}`])))}
 `);

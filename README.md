@@ -84,8 +84,10 @@ guarda dados, então precisa de uma VPS ou do seu PC com Docker. Veja a seção 
    O `web/vercel.json` já define a instalação, o build e as regras de rota.
 3. Em **Settings → Environment Variables**, crie:
    - `VITE_SERVIDOR` = `https://matrix.meudominio.com` (servidor sugerido no login)
-   - `VITE_BOTS` (opcional) = JSON com os bots que fogem do padrão, ex.: `{"messenger":"facebookbot"}`.
-     Os nomes reais aparecem no fim do `node configurar.mjs`.
+   - `VITE_BOTS` = JSON com o ID completo do bot de cada ponte ligada. O fim do `node configurar.mjs`
+     mostra o valor pronto, ex.: `{"whatsapp":"@whatsappbot:meudominio.com"}`. Sem ela, o app não oferece
+     conectar nenhum serviço: ele não adivinha o nome do bot, porque num servidor sem a ponte esse nome
+     pode ser a conta de um estranho.
 4. Faça o deploy. Cada `git push` na branch principal publica de novo.
 
 As variáveis `VITE_*` entram no build. Se mudar alguma, faça um novo deploy.

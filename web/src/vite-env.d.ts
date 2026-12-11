@@ -3,7 +3,7 @@
 interface ImportMetaEnv {
     /** Endereço HTTPS do servidor Matrix, ex.: https://matrix.meudominio.com (deploy no Vercel). */
     readonly VITE_SERVIDOR?: string;
-    /** Nomes dos bots das pontes em JSON, se forem diferentes do padrão. Ex.: {"messenger":"facebookbot"} */
+    /** Bots das pontes do servidor em JSON, com o ID completo. Ex.: {"whatsapp":"@whatsappbot:meudominio.com"} */
     readonly VITE_BOTS?: string;
 }
 

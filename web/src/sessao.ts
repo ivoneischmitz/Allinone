@@ -53,17 +53,21 @@ export async function ehServidorMatrix(baseUrl: string): Promise<boolean> {
 }
 
 /**
- * Página de conta do servidor, onde se troca ou recupera a senha (MSC2965, ex.: account.matrix.org).
- * Servidor sem essa página devolve null: a senha só é redefinida pelo administrador.
+ * Páginas do serviço de contas do servidor (MSC2965, ex.: account.matrix.org): a da conta, onde se troca ou
+ * recupera a senha, e a de cadastro. Servidor sem esse serviço devolve null: conta e senha ficam com o administrador.
  */
-export async function paginaDaConta(baseUrl: string): Promise<string | null> {
+export async function paginasDaConta(baseUrl: string): Promise<{ conta: string; cadastro: string } | null> {
     const url = baseUrl.replace(/\/+$/, "");
     for (const caminho of ["/_matrix/client/v1/auth_metadata", "/_matrix/client/unstable/org.matrix.msc2965/auth_metadata"]) {
         try {
             const resposta = await fetch(url + caminho, { signal: AbortSignal.timeout(5000) });
             if (!resposta.ok) continue;
-            const { account_management_uri: pagina } = (await resposta.json()) as { account_management_uri?: unknown };
-            if (typeof pagina === "string" && /^https:\/\//.test(pagina)) return pagina;
+            const { account_management_uri: conta, issuer } = (await resposta.json()) as {
+                account_management_uri?: unknown;
+                issuer?: unknown;
+            };
+            if (typeof conta === "string" && /^https:\/\//.test(conta) && typeof issuer === "string" && /^https:\/\//.test(issuer))
+                return { conta, cadastro: new URL("register", issuer.endsWith("/") ? issuer : `${issuer}/`).href };
         } catch {
             // Servidor fora do ar ou sem CORS: tenta o próximo caminho.
         }
