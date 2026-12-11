@@ -107,7 +107,9 @@ function abrirMensagem(id) {
     const aba = mensagem && abas.get(mensagem.conta);
     if (!aba) return;
     mostrar(aba.conta.id);
-    if (mensagem.ref) aba.view.webContents.send("abrir-notificacao", mensagem.ref);
+    if (!mensagem.ref) return;
+    if (aba.encaixe) aba.encaixe.abrirNotificacao(mensagem.ref);
+    else aba.view.webContents.send("abrir-notificacao", mensagem.ref);
 }
 
 async function limparMensagens() {
@@ -174,6 +176,12 @@ function criarAbaEncaixada(conta) {
         url: TIPOS[conta.tipo].url,
         perfil: path.join(app.getPath("userData"), "navegador", conta.id),
         pai: hwndDaJanela,
+        origens: TIPOS[conta.tipo].origens ?? [],
+        aoNotificar: (dados) => receberNotificacao(aba, dados),
+        aoClicar: () => {
+            mostrarJanela();
+            mostrar(conta.id);
+        },
         aoMudarTitulo: (titulo) => {
             aba.naoLidas = naoLidasDoTitulo(titulo);
             enviarEstado();

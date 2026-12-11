@@ -1,0 +1,164 @@
+// Canal de depuração com o navegador encaixado, pelo --remote-debugging-pipe: duas pontas de pipe herdadas
+// pelo processo (3: o navegador lê, 4: o navegador escreve), sem porta de rede que outro programa alcance.
+// Cada mensagem é um JSON terminado por \0.
+const BINDING = "__appMensagensCdp";
+
+// Roda dentro das páginas do serviço, antes dos scripts delas: copia cada notificação para a caixa "Todas".
+// O mesmo que barra/preload-servico.js faz nas abas do Electron, avisando pelo binding do canal.
+// Só nas origens do serviço: as extensões internas do navegador também têm páginas e service workers.
+const copiador = (origens) => `(() => {
+    const avisar = globalThis.${BINDING};
+    if (!avisar || globalThis.__appMensagensAbertas || !${JSON.stringify(origens)}.includes(location.origin)) return;
+    const abertas = new Map();
+    globalThis.__appMensagensAbertas = abertas;
+    let sequencia = 0;
+    const fotoComoDataUrl = async (url) => {
+        if (typeof url !== "string" || !url) return "";
+        try {
+            const arquivo = await (await fetch(url)).blob();
+            if (arquivo.size > 60000 || !arquivo.type.startsWith("image/")) return "";
+            const bytes = new Uint8Array(await arquivo.arrayBuffer());
+            let binario = "";
+            for (let i = 0; i < bytes.length; i += 8192) binario += String.fromCharCode(...bytes.subarray(i, i + 8192));
+            return "data:" + arquivo.type + ";base64," + btoa(binario);
+        } catch {
+            return "";
+        }
+    };
+    const copiar = (titulo, opcoes, ref) => {
+        const o = opcoes ?? {};
+        void fotoComoDataUrl(o.icon).then((icone) =>
+            avisar(JSON.stringify({ tipo: "nova", ref, titulo: String(titulo ?? ""), corpo: String(o.body ?? ""), icone })),
+        );
+    };
+    const Original = globalThis.Notification;
+    if (Original && typeof window !== "undefined") {
+        globalThis.Notification = class Notification extends Original {
+            constructor(titulo, opcoes) {
+                super(titulo, opcoes);
+                const ref = "n" + Date.now() + "-" + ++sequencia;
+                abertas.set(ref, this);
+                if (abertas.size > 200) abertas.delete(abertas.keys().next().value);
+                this.addEventListener("click", () => avisar(JSON.stringify({ tipo: "clicou" })));
+                copiar(titulo, opcoes, ref);
+            }
+        };
+    }
+    const registro = globalThis.ServiceWorkerRegistration?.prototype;
+    if (registro?.showNotification) {
+        const mostrarOriginal = registro.showNotification;
+        registro.showNotification = function (titulo, opcoes) {
+            copiar(titulo, opcoes, "");
+            return mostrarOriginal.call(this, titulo, opcoes);
+        };
+    }
+})();`;
+
+class CanalCdp {
+    /**
+     * @param {import("node:child_process").ChildProcess} processo navegador aberto com --remote-debugging-pipe
+     * @param {object} opcoes
+     * @param {string[]} opcoes.origens origens do serviço: recebem a permissão de notificação
+     * @param {(dados: object, sessao: string) => void} opcoes.aoNotificar
+     * @param {() => void} opcoes.aoClicar
+     */
+    constructor(processo, opcoes) {
+        this.opcoes = opcoes;
+        this.copiador = copiador(opcoes.origens);
+        this.escrita = processo.stdio[3];
+        this.proximoId = 0;
+        this.pendentes = new Map();
+        this.recebido = "";
+        this.escrita.on("error", () => {});
+        processo.stdio[4].on("error", () => {});
+        processo.stdio[4].on("data", (pedaco) => this.receber(pedaco));
+    }
+
+    async iniciar() {
+        for (const origin of this.opcoes.origens) {
+            await this.enviar("Browser.setPermission", { permission: { name: "notifications" }, setting: "granted", origin });
+        }
+        await this.enviar("Target.setAutoAttach", { autoAttach: true, waitForDebuggerOnStart: true, flatten: true });
+    }
+
+    enviar(method, params = {}, sessionId) {
+        const id = ++this.proximoId;
+        const mensagem = sessionId ? { id, method, params, sessionId } : { id, method, params };
+        return new Promise((resolver, rejeitar) => {
+            this.pendentes.set(id, { resolver, rejeitar });
+            this.escrita.write(JSON.stringify(mensagem) + "\0");
+        });
+    }
+
+    receber(pedaco) {
+        this.recebido += pedaco.toString("utf8");
+        let fim;
+        while ((fim = this.recebido.indexOf("\0")) >= 0) {
+            const texto = this.recebido.slice(0, fim);
+            this.recebido = this.recebido.slice(fim + 1);
+            let mensagem;
+            try {
+                mensagem = JSON.parse(texto);
+            } catch {
+                continue;
+            }
+            if (mensagem.id && this.pendentes.has(mensagem.id)) {
+                const { resolver, rejeitar } = this.pendentes.get(mensagem.id);
+                this.pendentes.delete(mensagem.id);
+                if (mensagem.error) rejeitar(new Error(mensagem.error.message));
+                else resolver(mensagem.result);
+            } else if (mensagem.method) {
+                void this.evento(mensagem).catch(() => {});
+            }
+        }
+    }
+
+    async evento({ method, params, sessionId }) {
+        if (method === "Target.attachedToTarget") return this.preparar(params);
+        if (method === "Runtime.bindingCalled" && params.name === BINDING) {
+            let dados;
+            try {
+                dados = JSON.parse(params.payload);
+            } catch {
+                return;
+            }
+            if (dados?.tipo === "nova") this.opcoes.aoNotificar(dados, sessionId);
+            else if (dados?.tipo === "clicou") this.opcoes.aoClicar();
+        }
+    }
+
+    /** Cada página, quadro e service worker do navegador: põe o copiador antes de os scripts dele rodarem. */
+    async preparar({ sessionId, targetInfo, waitingForDebugger }) {
+        const s = sessionId;
+        try {
+            if (targetInfo.type === "tab") {
+                // Nas versões novas, cada aba é um alvo acima da página: é preciso descer até ela.
+                await this.enviar("Target.setAutoAttach", { autoAttach: true, waitForDebuggerOnStart: true, flatten: true }, s);
+            } else if (targetInfo.type === "page" || targetInfo.type === "iframe") {
+                await this.enviar("Target.setAutoAttach", { autoAttach: true, waitForDebuggerOnStart: true, flatten: true }, s);
+                // O binding só aparece nos contextos com o domínio Runtime ligado.
+                await this.enviar("Runtime.enable", {}, s);
+                await this.enviar("Runtime.addBinding", { name: BINDING }, s);
+                await this.enviar("Page.enable", {}, s);
+                await this.enviar("Page.addScriptToEvaluateOnNewDocument", { source: this.copiador, runImmediately: true }, s);
+            } else if (
+                (targetInfo.type === "service_worker" || targetInfo.type === "worker") &&
+                this.opcoes.origens.some((origem) => targetInfo.url.startsWith(origem + "/"))
+            ) {
+                await this.enviar("Runtime.enable", {}, s);
+                await this.enviar("Runtime.addBinding", { name: BINDING }, s);
+                await this.enviar("Runtime.evaluate", { expression: this.copiador }, s);
+            }
+        } finally {
+            if (waitingForDebugger) await this.enviar("Runtime.runIfWaitingForDebugger", {}, s).catch(() => {});
+        }
+    }
+
+    /** Repete o clique na notificação original: o próprio serviço abre a conversa. */
+    clicar(ref, sessionId) {
+        const expression = `globalThis.__appMensagensAbertas?.get(${JSON.stringify(ref)})?.dispatchEvent(new Event("click"))`;
+        return this.enviar("Runtime.evaluate", { expression }, sessionId).catch(() => {});
+    }
+}
+
+module.exports = { CanalCdp };

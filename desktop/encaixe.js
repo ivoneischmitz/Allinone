@@ -3,6 +3,7 @@
 const { spawn } = require("node:child_process");
 const fs = require("node:fs");
 const path = require("node:path");
+const { CanalCdp } = require("./cdp");
 
 let win32;
 function api() {
@@ -94,6 +95,9 @@ class Encaixe {
      * @param {string} opcoes.url endereço aberto em modo app
      * @param {string} opcoes.perfil pasta do perfil do navegador, só deste serviço
      * @param {() => number} opcoes.pai HWND da janela do AppMensagens
+     * @param {string[]} opcoes.origens origens do serviço, que podem mostrar notificações
+     * @param {(dados: object) => void} opcoes.aoNotificar notificação nova, para a caixa "Todas"
+     * @param {() => void} opcoes.aoClicar clique numa notificação do serviço
      * @param {(titulo: string) => void} opcoes.aoMudarTitulo
      * @param {(erro: string) => void} opcoes.aoFalhar
      */
@@ -127,11 +131,27 @@ class Encaixe {
                 "--no-first-run",
                 "--no-default-browser-check",
                 "--window-position=-32000,-32000",
+                // Canal por pipe (pontas 3 e 4 abaixo) para copiar as notificações para a caixa "Todas".
+                "--remote-debugging-pipe",
             ],
-            { stdio: "ignore" },
+            { stdio: ["ignore", "ignore", "ignore", "pipe", "pipe"] },
         );
         const processo = this.processo;
         processo.on("error", (erro) => this.opcoes.aoFalhar(`Não consegui abrir o navegador: ${erro.message}`));
+        this.refs = new Map();
+        this.canal = new CanalCdp(processo, {
+            origens: this.opcoes.origens,
+            aoNotificar: (dados, sessao) => {
+                if (dados.ref) {
+                    this.refs.set(dados.ref, sessao);
+                    if (this.refs.size > 200) this.refs.delete(this.refs.keys().next().value);
+                }
+                this.opcoes.aoNotificar(dados);
+            },
+            aoClicar: this.opcoes.aoClicar,
+        });
+        // Sem o canal o serviço funciona igual na aba; só as mensagens não entram em "Todas".
+        this.canal.iniciar().catch(() => {});
         const inicio = Date.now();
         processo.on("exit", () => {
             if (this.processo !== processo) return;
@@ -174,6 +194,12 @@ class Encaixe {
         this.aplicar();
         this.focar();
         this.vigiarTitulo();
+    }
+
+    /** Abre a conversa de uma notificação copiada para "Todas", repetindo o clique nela. */
+    abrirNotificacao(ref) {
+        const sessao = this.refs?.get(ref);
+        if (sessao && this.processo) void this.canal.clicar(ref, sessao);
     }
 
     /** Põe o teclado no navegador, quando a aba dele está à vista. */

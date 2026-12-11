@@ -25,8 +25,7 @@ function iniciais(nome) {
 }
 
 function desenharFiltros() {
-    // O serviço encaixado roda no navegador do sistema e não manda mensagens para cá: sem filtro para ele.
-    const tipos = [...new Map(ultimo.contas.filter((c) => !c.encaixado).map((c) => [c.tipo, c])).values()];
+    const tipos = [...new Map(ultimo.contas.map((c) => [c.tipo, c])).values()];
     const botao = (valor, texto, cor) => {
         const b = elemento("button", valor === filtro ? "filtro ativo" : "filtro", texto);
         b.dataset.filtro = valor;
@@ -47,7 +46,7 @@ function desenharLista() {
                 "p",
                 "",
                 "As mensagens novas de cada serviço aparecem aqui, marcadas com o serviço de onde vieram. " +
-                    "Elas vêm das notificações: deixe as notificações ligadas no WhatsApp, Telegram, Instagram e Messenger. " +
+                    "Elas vêm das notificações: deixe as notificações ligadas em cada serviço. " +
                     "A conversa que estiver aberta na tela não gera notificação.",
             ),
         );

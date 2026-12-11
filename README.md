@@ -20,17 +20,19 @@ Meta oferecendo login por passkey. Cancele para entrar com senha.
 Google Chat no Microsoft Edge (ou no Chrome, se não houver Edge) em modo app e encaixa a janela dele na aba,
 sem barra de título: na tela, fica igual às outras abas. O Edge usa um perfil só do programa, guardado em
 `%APPDATA%\AppMensagens\navegador`, então o login é feito uma vez dentro da aba e não se mistura com o seu
-Edge. Os limites:
-- as mensagens do Google Chat não entram em "Todas"; o contador da aba vem do título da página;
-- as notificações e as permissões (microfone, câmera) são as do Edge, não as regras do programa;
+Edge. As notificações do Chat entram em "Todas", como as dos outros serviços: o programa abre o Edge com um
+canal de depuração por pipe (`--remote-debugging-pipe`, sem porta de rede que outro programa alcance), copia
+cada notificação das páginas do Chat e libera as notificações para elas. Os limites:
+- o contador da aba vem do título da página;
+- as outras permissões (microfone, câmera) são as do Edge, não as regras do programa;
 - funciona só no Windows, com Edge ou Chrome instalado; sem eles, o botão abre o Chat no navegador padrão.
 
 Em quem já tinha o programa instalado, a aba aparece pelo **＋ → Adicionar Google Chat**.
 
-- **Instalar:** gere o instalador (abaixo) e rode `desktop\dist\AppMensagens Setup 0.4.1.exe`. O Windows
+- **Instalar:** gere o instalador (abaixo) e rode `desktop\dist\AppMensagens Setup 0.5.0.exe`. O Windows
   pode avisar que o editor é desconhecido, porque o instalador não tem assinatura digital.
 - **Todas as mensagens (☰):** uma caixa de entrada única. Cada mensagem nova aparece com o selo e a cor
-  do serviço de onde veio (WA, TG, IG, FB), e dá para filtrar por serviço. Clicar numa mensagem abre o
+  do serviço de onde veio (WA, TG, IG, FB, GC), e dá para filtrar por serviço. Clicar numa mensagem abre o
   serviço já na conversa. A caixa é montada a partir das notificações dos serviços, então:
   - só entra o que chega com o programa aberto, sem o histórico antigo;
   - a conversa que está aberta na tela não gera notificação, então não entra;

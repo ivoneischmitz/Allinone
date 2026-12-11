@@ -6,7 +6,14 @@ const TIPOS = {
     messenger: { nome: "Messenger", cor: "#0084ff", sigla: "FB", url: "https://www.messenger.com/" },
     // O Google recusa login em navegador embutido: o Chat roda no Edge (ou Chrome) em modo app, com perfil
     // próprio do programa, e a janela dele é encaixada na aba (veja encaixe.js).
-    googlechat: { nome: "Google Chat", cor: "#00ac47", sigla: "GC", url: "https://chat.google.com/", encaixado: true },
+    googlechat: {
+        nome: "Google Chat",
+        cor: "#00ac47",
+        sigla: "GC",
+        url: "https://chat.google.com/",
+        encaixado: true,
+        origens: ["https://chat.google.com", "https://mail.google.com"],
+    },
 };
 
 /** Não lidas a partir do título da página: os serviços mostram "(3) WhatsApp", "(12) Messenger" etc. */
