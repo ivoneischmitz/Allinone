@@ -29,11 +29,13 @@ cada notificação das páginas do Chat e libera as notificações para elas. Os
 
 Em quem já tinha o programa instalado, a aba aparece pelo **＋ → Adicionar Google Chat**.
 
-- **Instalar:** gere o instalador (abaixo) e rode `desktop\dist\AppMensagens Setup 0.6.0.exe`. O Windows
+- **Instalar:** gere o instalador (abaixo) e rode `desktop\dist\AppMensagens Setup 0.7.0.exe`. O Windows
   pode avisar que o editor é desconhecido, porque o instalador não tem assinatura digital.
 - **Todas as mensagens (☰):** uma caixa de entrada única. Cada mensagem nova aparece com o selo e a cor
   do serviço de onde veio (WA, TG, IG, FB, GC), e dá para filtrar por serviço. Clicar numa mensagem abre o
-  serviço já na conversa. A caixa é montada a partir das notificações dos serviços, então:
+  serviço já na conversa. A mensagem não lida fica em negrito, com um ponto na cor do serviço, até ser
+  clicada; o número no botão ☰ conta as não lidas, e **Marcar todas como lidas** tira o negrito de todas.
+  A caixa é montada a partir das notificações dos serviços, então:
   - só entra o que chega com o programa aberto, sem o histórico antigo;
   - a conversa que está aberta na tela não gera notificação, então não entra;
   - com a prévia do texto desligada no serviço, aparece só o aviso genérico.

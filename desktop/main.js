@@ -28,7 +28,6 @@ let config;
 /** Mensagens copiadas das notificações, da mais antiga para a mais nova. */
 let mensagens = [];
 /** Mensagens que chegaram depois desta hora contam como novas na aba "Todas". */
-let vistasAte = Date.now();
 
 // ---------- contas (abas) guardadas entre aberturas ----------
 
@@ -68,8 +67,13 @@ const arquivoMensagens = () => path.join(app.getPath("userData"), "mensagens.jso
 function lerMensagens() {
     try {
         const lido = JSON.parse(fs.readFileSync(arquivoMensagens(), "utf8"));
-        mensagens = Array.isArray(lido.mensagens) ? lido.mensagens.filter((m) => m && TIPOS[m.tipo]) : [];
-        vistasAte = Number(lido.vistasAte) || Date.now();
+        // Arquivo das versões até a 0.6, sem "lida": conta como lida o que chegou antes da última vez que Todas foi aberta.
+        const vistasAte = Number(lido.vistasAte) || Date.now();
+        mensagens = Array.isArray(lido.mensagens)
+            ? lido.mensagens
+                  .filter((m) => m && TIPOS[m.tipo])
+                  .map((m) => ({ ...m, lida: typeof m.lida === "boolean" ? m.lida : m.quando <= vistasAte }))
+            : [];
     } catch {
         mensagens = [];
     }
@@ -79,7 +83,7 @@ let gravacaoPendente;
 function salvarMensagens() {
     clearTimeout(gravacaoPendente);
     gravacaoPendente = setTimeout(
-        () => fs.writeFile(arquivoMensagens(), JSON.stringify({ vistasAte, mensagens }), () => undefined),
+        () => fs.writeFile(arquivoMensagens(), JSON.stringify({ mensagens }), () => undefined),
         1000,
     );
 }
@@ -101,9 +105,15 @@ function receberNotificacao(aba, dados) {
         corpo,
         icone: /^data:image\/(png|jpeg|webp|gif);base64,/.test(icone) ? icone : "",
         quando: Date.now(),
+        lida: false,
     });
     if (mensagens.length > MAXIMO_MENSAGENS) mensagens = mensagens.slice(-MAXIMO_MENSAGENS);
-    if (config.ativa === TODAS) vistasAte = Date.now();
+    salvarMensagens();
+    enviarEstado();
+}
+
+function marcarTodasComoLidas() {
+    for (const m of mensagens) m.lida = true;
     salvarMensagens();
     enviarEstado();
 }
@@ -117,6 +127,10 @@ function abrirMensagem(id) {
     const mensagem = mensagens.find((m) => m.id === id);
     const aba = mensagem && abas.get(mensagem.conta);
     if (!aba) return;
+    if (!mensagem.lida) {
+        mensagem.lida = true;
+        salvarMensagens();
+    }
     mostrar(aba.conta.id);
     if (!mensagem.ref) return;
     if (aba.encaixe) aba.encaixe.abrirNotificacao(mensagem.ref);
@@ -250,10 +264,6 @@ function mostrar(id) {
         if (aba.encaixe && idAba !== id) aba.encaixe.esconder();
     }
     caixa.setVisible(id === TODAS);
-    if (id === TODAS) {
-        vistasAte = Date.now();
-        salvarMensagens();
-    }
     posicionar();
     if (destino?.encaixe && id !== TODAS) destino.encaixe.mostrar(areaFisica());
     (id === TODAS ? caixa : abas.get(id).view)?.webContents.focus();
@@ -282,10 +292,10 @@ function enviarEstado() {
         naoLidas: abas.get(c.id)?.naoLidas ?? 0,
     }));
     const total = contas.reduce((soma, c) => soma + c.naoLidas, 0);
-    const novas = mensagens.filter((m) => m.quando > vistasAte).length;
+    const novas = mensagens.filter((m) => !m.lida).length;
     barra.webContents.send("estado", { contas, ativa: config.ativa, novas });
     caixa.webContents.send("mensagens", {
-        mensagens: mensagens.map((m) => ({ ...m, ...TIPOS[m.tipo], url: undefined, nova: m.quando > vistasAte })),
+        mensagens: mensagens.map((m) => ({ ...m, ...TIPOS[m.tipo], url: undefined, origens: undefined })),
         contas,
     });
     janela.setTitle(total ? `(${total}) AppMensagens` : "AppMensagens");
@@ -542,6 +552,7 @@ const abaDoRemetente = (evento) => [...abas.values()].find((a) => a.view?.webCon
 
 ipcMain.on("abrir-mensagem", (evento, id) => daCaixa(evento) && typeof id === "string" && abrirMensagem(id));
 ipcMain.on("limpar-mensagens", (evento) => daCaixa(evento) && void limparMensagens());
+ipcMain.on("marcar-lidas", (evento) => daCaixa(evento) && marcarTodasComoLidas());
 ipcMain.on("renomear", (evento, nome) => {
     if (!dialogoRenomear || evento.sender !== dialogoRenomear.webContents) return;
     renomear(contaRenomeando, nome);
@@ -564,7 +575,7 @@ app.on("before-quit", () => {
     for (const aba of abas.values()) aba.encaixe?.encerrar();
     if (gravacaoPendente) {
         clearTimeout(gravacaoPendente);
-        fs.writeFileSync(arquivoMensagens(), JSON.stringify({ vistasAte, mensagens }));
+        fs.writeFileSync(arquivoMensagens(), JSON.stringify({ mensagens }));
     }
 });
 app.on("window-all-closed", () => app.quit());

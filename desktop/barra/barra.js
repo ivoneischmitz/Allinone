@@ -26,7 +26,7 @@ lista.addEventListener("contextmenu", (evento) => {
 window.appMensagens.aoMudarEstado(({ contas, ativa, novas }) => {
     todas.className = ativa === "todas" ? "conta ativa" : "conta";
     todas.replaceChildren("☰", ...(novas ? [contador(novas)] : []));
-    todas.title = novas ? `Todas as mensagens · ${novas} nova(s)` : "Todas as mensagens";
+    todas.title = novas ? `Todas as mensagens · ${novas} não lida(s)` : "Todas as mensagens";
     lista.replaceChildren(
         ...contas.map((conta) => {
             const botao = document.createElement("button");

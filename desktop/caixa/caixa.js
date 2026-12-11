@@ -61,10 +61,10 @@ function desenharLista() {
             itens.push(elemento("div", "dia", dia));
             diaAnterior = dia;
         }
-        const item = elemento("button", m.nova ? "mensagem nova" : "mensagem");
+        const item = elemento("button", m.lida ? "mensagem" : "mensagem nao-lida");
         item.dataset.id = m.id;
         item.style.setProperty("--cor", m.cor);
-        item.title = `Abrir no ${m.nome}`;
+        item.title = m.lida ? `Abrir no ${m.nome}` : `Não lida · clique para abrir no ${m.nome}`;
 
         const avatar = elemento("span", "avatar");
         if (m.icone) {
@@ -84,6 +84,7 @@ function desenharLista() {
             elemento("span", "servico", variasContas || (m.nomeConta && m.nomeConta !== m.nome) ? m.nomeConta : m.nome),
             elemento("time", "hora", hora.format(m.quando)),
         );
+        if (!m.lida) topo.append(elemento("span", "ponto"));
         texto.append(topo, elemento("span", "corpo", m.corpo));
         item.append(avatar, texto);
         itens.push(item);
@@ -105,9 +106,12 @@ lista.addEventListener("click", (evento) => {
 });
 
 document.getElementById("limpar").addEventListener("click", () => window.caixa.limpar());
+const marcarLidas = document.getElementById("marcar-lidas");
+marcarLidas.addEventListener("click", () => window.caixa.marcarLidas());
 
 window.caixa.aoMudar((dados) => {
     ultimo = dados;
+    marcarLidas.disabled = !dados.mensagens.some((m) => !m.lida);
     if (filtro !== "todos" && !dados.contas.some((c) => c.tipo === filtro)) filtro = "todos";
     desenharFiltros();
     desenharLista();
