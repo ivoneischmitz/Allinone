@@ -1,0 +1,37 @@
+{
+  "name": "appmensagens-desktop",
+  "productName": "AppMensagens",
+  "version": "0.1.0",
+  "description": "WhatsApp, Telegram, Instagram e Messenger num programa só, cada um na sua aba.",
+  "private": true,
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "instalador": "electron-builder --win nsis"
+  },
+  "build": {
+    "appId": "com.appmensagens.desktop",
+    "productName": "AppMensagens",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "main.js",
+      "servicos.js",
+      "barra/**",
+      "icone.png"
+    ],
+    "win": {
+      "icon": "icone.png"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "shortcutName": "AppMensagens"
+    }
+  },
+  "devDependencies": {
+    "electron": "45.7.0",
+    "electron-builder": "26.18.0"
+  }
+}

@@ -1,0 +1,26 @@
+:root { color-scheme: light dark; --fundo: #f3f4f6; --fundo-botao: #e5e7eb; --texto: #374151; --destaque: #5b8def; }
+@media (prefers-color-scheme: dark) { :root { --fundo: #161b22; --fundo-botao: #21262d; --texto: #c9d1d9; } }
+
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body {
+    display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 12px 0;
+    background: var(--fundo); color: var(--texto); font: 600 14px "Segoe UI", system-ui, sans-serif;
+    user-select: none; overflow: hidden;
+}
+/* A folga deixa o contador (que passa da borda do botão) fora do corte da rolagem. */
+#contas { display: flex; flex-direction: column; gap: 10px; padding: 6px 10px 0; overflow-y: auto; scrollbar-width: none; }
+button {
+    position: relative; width: 48px; height: 48px; flex: none; border: 0; border-radius: 14px; cursor: pointer;
+    background: var(--fundo-botao); color: var(--cor, var(--texto)); font: inherit; transition: border-radius .15s, background .15s;
+}
+button:hover { border-radius: 12px; }
+button.ativa { background: var(--cor); color: #fff; border-radius: 12px; }
+button.ativa::before {
+    content: ""; position: absolute; left: -10px; top: 12px; width: 4px; height: 24px; border-radius: 0 4px 4px 0; background: var(--cor);
+}
+.contador {
+    position: absolute; top: -4px; right: -6px; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 10px;
+    background: #f85149; color: #fff; font-size: 11px; line-height: 20px; text-align: center; box-shadow: 0 0 0 2px var(--fundo);
+}
+.acao { color: var(--texto); font-size: 22px; font-weight: 400; }

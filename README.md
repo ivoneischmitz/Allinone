@@ -1,5 +1,43 @@
 # AppMensagens
 
+O projeto tem dois jeitos de juntar os mensageiros:
+
+| | Programa para Windows (`desktop/`) | App web com servidor (`web/` + `servidor/`) |
+|---|---|---|
+| Como conecta | Abre o WhatsApp Web, o Telegram Web etc., cada um na sua aba | Pontes Matrix num servidor seu |
+| Precisa de servidor | Não | Sim, ligado o tempo todo |
+| Onde usa | Só no computador onde está instalado | Qualquer navegador, inclusive no celular |
+
+## Programa para Windows
+
+Cada serviço (WhatsApp, Telegram, Instagram e Messenger) abre a versão web oficial numa aba. O login é
+o de sempre (no WhatsApp, ler o QR code) e fica guardado só neste computador. O Signal fica de fora porque
+não tem versão web.
+
+- **Instalar:** gere o instalador (abaixo) e rode `desktop\dist\AppMensagens Setup 0.1.0.exe`. O Windows
+  pode avisar que o editor é desconhecido, porque o instalador não tem assinatura digital.
+- **Não lidas:** o número aparece em cada aba e no título da janela. Vem do título da página do serviço
+  ("(3) WhatsApp"), então só funciona nos serviços que mostram o número no título.
+- **Notificações:** são as do próprio serviço. Clicar numa delas abre a aba dele.
+- **Fechar a janela** deixa o programa na bandeja, perto do relógio, ainda recebendo mensagens. Para
+  fechar de vez, use o botão direito no ícone da bandeja e escolha **Sair**.
+- **Outra conta do mesmo serviço:** botão **＋**. Cada aba tem o login separado.
+- **Botão direito numa aba:** recarregar, sair da conta ou remover a aba.
+- Links abrem no navegador padrão. O microfone (mensagem de voz) e as notificações são permitidos. A
+  câmera, a localização e o resto ficam bloqueados.
+
+Desenvolver e gerar o instalador:
+
+```bash
+cd desktop
+npm install
+node node_modules/electron/install.js   # baixa o Electron, se o npm bloquear o script de instalação
+npm start                               # abre o programa
+npm run instalador                      # gera desktop/dist/AppMensagens Setup <versão>.exe
+```
+
+## App web com servidor
+
 Caixa de entrada única, no navegador, para **WhatsApp, Telegram, Instagram, Messenger e Signal**.
 
 ## Como funciona

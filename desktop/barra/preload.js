@@ -1,0 +1,8 @@
+const { contextBridge, ipcRenderer } = require("electron");
+
+contextBridge.exposeInMainWorld("appMensagens", {
+    aoMudarEstado: (funcao) => ipcRenderer.on("estado", (_evento, estado) => funcao(estado)),
+    selecionar: (id) => ipcRenderer.send("selecionar", id),
+    menuDaConta: (id) => ipcRenderer.send("menu-da-conta", id),
+    adicionar: () => ipcRenderer.send("adicionar"),
+});
