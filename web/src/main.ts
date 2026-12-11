@@ -8,6 +8,7 @@ import {
     entrar,
     esquecerSessao,
     explicarErro,
+    paginaDaConta,
     servidorDoBuild,
     servidorPadrao,
     sessaoSalva,
@@ -60,6 +61,8 @@ function telaLogin(erro?: string): void {
           </details>
           <div class="erro" role="alert">${erro ? erro.replace(/</g, "&lt;") : ""}</div>
           <button type="submit">Entrar</button>
+          <button type="button" class="esqueci">Esqueci a senha</button>
+          <div class="recuperar" role="status"></div>
         </form>
       </div>`;
     const form = raiz.querySelector<HTMLFormElement>("#login")!;
@@ -78,7 +81,33 @@ function telaLogin(erro?: string): void {
             telaLogin(explicarErro(falha));
         }
     });
+    form.querySelector(".esqueci")!.addEventListener("click", () => void mostrarRecuperacao(form));
     if (servidorDigitado === null && !servidorDoBuild()) void conferirServidorPadrao(form, servidor);
+}
+
+// Mostra um link em vez de abrir uma aba: window.open depois de um await costuma ser bloqueado.
+async function mostrarRecuperacao(form: HTMLFormElement): Promise<void> {
+    const campo = form.querySelector<HTMLInputElement>('input[name="servidor"]')!;
+    const aviso = form.querySelector<HTMLElement>(".recuperar")!;
+    if (!campo.value.trim() || !campo.checkValidity()) {
+        form.querySelector("details")!.open = true;
+        aviso.textContent = "Informe primeiro o endereço do servidor.";
+        campo.focus();
+        return;
+    }
+    aviso.textContent = "Procurando a página da conta…";
+    const pagina = await paginaDaConta(campo.value.trim());
+    if (!pagina) {
+        aviso.textContent = "Este servidor não tem página para recuperar a senha. Peça ao administrador do servidor para redefini-la.";
+        return;
+    }
+    aviso.textContent = "";
+    const link = document.createElement("a");
+    link.href = pagina;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    link.textContent = `Abrir ${new URL(pagina).host}`;
+    aviso.append("Troque ou recupere a senha na página da conta: ", link, ". Se não estiver conectado lá, use “Forgot password?”.");
 }
 
 /** Sem VITE_SERVIDOR, a sugestão é o próprio endereço da página: só vale se ali houver um servidor Matrix (Docker). */
@@ -88,7 +117,9 @@ async function conferirServidorPadrao(form: HTMLFormElement, sugerido: string): 
     if (!campo || !form.isConnected || campo.value !== sugerido) return;
     campo.value = "";
     form.querySelector("details")!.open = true;
-    form.querySelector<HTMLElement>(".dica")!.hidden = false;
+    const dica = form.querySelector<HTMLElement>(".dica")!;
+    dica.hidden = false;
+    campo.addEventListener("input", () => (dica.hidden = true), { once: true });
 }
 
 async function abrir(sessao: Sessao): Promise<void> {

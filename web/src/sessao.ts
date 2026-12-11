@@ -52,6 +52,25 @@ export async function ehServidorMatrix(baseUrl: string): Promise<boolean> {
     }
 }
 
+/**
+ * Página de conta do servidor, onde se troca ou recupera a senha (MSC2965, ex.: account.matrix.org).
+ * Servidor sem essa página devolve null: a senha só é redefinida pelo administrador.
+ */
+export async function paginaDaConta(baseUrl: string): Promise<string | null> {
+    const url = baseUrl.replace(/\/+$/, "");
+    for (const caminho of ["/_matrix/client/v1/auth_metadata", "/_matrix/client/unstable/org.matrix.msc2965/auth_metadata"]) {
+        try {
+            const resposta = await fetch(url + caminho, { signal: AbortSignal.timeout(5000) });
+            if (!resposta.ok) continue;
+            const { account_management_uri: pagina } = (await resposta.json()) as { account_management_uri?: unknown };
+            if (typeof pagina === "string" && /^https:\/\//.test(pagina)) return pagina;
+        } catch {
+            // Servidor fora do ar ou sem CORS: tenta o próximo caminho.
+        }
+    }
+    return null;
+}
+
 export async function entrar(baseUrl: string, usuario: string, senha: string): Promise<Sessao> {
     const url = baseUrl.replace(/\/+$/, "");
     const temporario = createClient({ baseUrl: url });
