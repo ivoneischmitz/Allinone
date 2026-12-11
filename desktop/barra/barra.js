@@ -35,10 +35,6 @@ window.appMensagens.aoMudarEstado(({ contas, ativa, novas }) => {
             botao.style.setProperty("--cor", conta.cor);
             botao.title = `${conta.nome}${conta.naoLidas ? ` · ${conta.naoLidas} não lida(s)` : ""}\nBotão direito: recarregar, sair da conta, remover`;
             botao.textContent = conta.sigla;
-            if (conta.externo) {
-                botao.classList.add("externo");
-                botao.title = `${conta.nome}: abre no navegador, numa janela própria\nBotão direito: remover`;
-            }
             if (conta.naoLidas) botao.append(contador(conta.naoLidas));
             return botao;
         }),

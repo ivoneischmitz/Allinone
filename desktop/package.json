@@ -1,7 +1,7 @@
 {
   "name": "appmensagens-desktop",
   "productName": "AppMensagens",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "WhatsApp, Telegram, Instagram, Messenger e Google Chat num programa só, cada um na sua aba.",
   "private": true,
   "main": "main.js",
@@ -18,9 +18,13 @@
     "files": [
       "main.js",
       "servicos.js",
+      "encaixe.js",
       "barra/**",
       "caixa/**",
       "icone.png"
+    ],
+    "asarUnpack": [
+      "node_modules/@koromix/**"
     ],
     "win": {
       "icon": "icone.png"
@@ -34,5 +38,8 @@
   "devDependencies": {
     "electron": "45.7.0",
     "electron-builder": "26.18.0"
+  },
+  "dependencies": {
+    "koffi": "3.5.0"
   }
 }

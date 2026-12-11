@@ -25,7 +25,8 @@ function iniciais(nome) {
 }
 
 function desenharFiltros() {
-    const tipos = [...new Map(ultimo.contas.map((c) => [c.tipo, c])).values()];
+    // O serviço encaixado roda no navegador do sistema e não manda mensagens para cá: sem filtro para ele.
+    const tipos = [...new Map(ultimo.contas.filter((c) => !c.encaixado).map((c) => [c.tipo, c])).values()];
     const botao = (valor, texto, cor) => {
         const b = elemento("button", valor === filtro ? "filtro ativo" : "filtro", texto);
         b.dataset.filtro = valor;

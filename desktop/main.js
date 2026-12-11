@@ -1,8 +1,8 @@
-const { app, BaseWindow, WebContentsView, Menu, Tray, dialog, ipcMain, nativeImage, session, shell } = require("electron");
-const { spawn } = require("node:child_process");
+const { app, BaseWindow, WebContentsView, Menu, Tray, dialog, ipcMain, nativeImage, screen, session, shell } = require("electron");
 const { randomUUID } = require("node:crypto");
 const fs = require("node:fs");
 const path = require("node:path");
+const { Encaixe } = require("./encaixe");
 const { TIPOS, naoLidasDoTitulo } = require("./servicos");
 
 const LARGURA_BARRA = 72;
@@ -154,36 +154,40 @@ function abrirNoNavegador(url) {
     }
 }
 
-function navegadorDoSistema() {
-    const pastas = [process.env["ProgramFiles(x86)"], process.env.ProgramFiles, process.env.LOCALAPPDATA].filter(Boolean);
-    const candidatos = [
-        ...pastas.map((p) => path.join(p, "Microsoft", "Edge", "Application", "msedge.exe")),
-        ...pastas.map((p) => path.join(p, "Google", "Chrome", "Application", "chrome.exe")),
-    ];
-    return candidatos.find((caminho) => fs.existsSync(caminho));
+/** Área da aba em pixels físicos, relativa ao interior da janela: é o que o Windows usa para a janela encaixada. */
+function areaFisica() {
+    const { width, height } = janela.getContentBounds();
+    const escala = screen.getDisplayMatching(janela.getBounds()).scaleFactor;
+    return {
+        x: Math.round(LARGURA_BARRA * escala),
+        y: 0,
+        width: Math.max(0, Math.round((width - LARGURA_BARRA) * escala)),
+        height: Math.round(height * escala),
+    };
 }
 
-/** Serviço externo: abre no Edge ou Chrome em modo app (janela própria, sem abas); sem eles, no navegador padrão. */
-function abrirExterno(conta) {
-    const url = TIPOS[conta.tipo].url;
-    const executavel = navegadorDoSistema();
-    if (!executavel) return abrirNoNavegador(url);
-    const processo = spawn(executavel, [`--app=${url}`], { detached: true, stdio: "ignore" });
-    processo.on("error", () => abrirNoNavegador(url));
-    processo.unref();
-}
+const hwndDaJanela = () => Number(janela.getNativeWindowHandle().readBigUInt64LE(0));
 
-function escolher(id) {
-    const aba = abas.get(id);
-    if (aba && !aba.view) abrirExterno(aba.conta);
-    else mostrar(id);
+function criarAbaEncaixada(conta) {
+    const aba = { conta, view: null, encaixe: null, naoLidas: 0 };
+    aba.encaixe = new Encaixe({
+        url: TIPOS[conta.tipo].url,
+        perfil: path.join(app.getPath("userData"), "navegador", conta.id),
+        pai: hwndDaJanela,
+        aoMudarTitulo: (titulo) => {
+            aba.naoLidas = naoLidasDoTitulo(titulo);
+            enviarEstado();
+        },
+        aoFalhar: (erro) =>
+            void dialog.showMessageBox(janela, { type: "error", message: `Não consegui abrir o ${conta.nome}.`, detail: erro }),
+    });
+    abas.set(conta.id, aba);
+    // Começa já ao abrir o programa, escondido, para as notificações chegarem desde o início.
+    if (Encaixe.disponivel()) aba.encaixe.iniciar();
 }
 
 function criarAba(conta) {
-    if (TIPOS[conta.tipo].externo) {
-        abas.set(conta.id, { conta, view: null, naoLidas: 0 });
-        return;
-    }
+    if (TIPOS[conta.tipo].encaixado) return criarAbaEncaixada(conta);
     prepararSessao(conta);
     const view = new WebContentsView({
         webPreferences: {
@@ -217,16 +221,23 @@ function criarAba(conta) {
 }
 
 function mostrar(id) {
-    if (id !== TODAS && !abas.get(id)?.view) id = TODAS;
+    const destino = abas.get(id);
+    // Sem Edge nem Chrome, o serviço encaixado abre no navegador padrão.
+    if (destino?.encaixe && !Encaixe.disponivel()) return abrirNoNavegador(TIPOS[destino.conta.tipo].url);
+    if (id !== TODAS && !destino) id = TODAS;
     config.ativa = id;
-    for (const [idAba, aba] of abas) aba.view?.setVisible(idAba === id);
+    for (const [idAba, aba] of abas) {
+        aba.view?.setVisible(idAba === id);
+        if (aba.encaixe && idAba !== id) aba.encaixe.esconder();
+    }
     caixa.setVisible(id === TODAS);
     if (id === TODAS) {
         vistasAte = Date.now();
         salvarMensagens();
     }
     posicionar();
-    (id === TODAS ? caixa : abas.get(id).view).webContents.focus();
+    if (destino?.encaixe && id !== TODAS) destino.encaixe.mostrar(areaFisica());
+    (id === TODAS ? caixa : abas.get(id).view)?.webContents.focus();
     salvarConfig();
     enviarEstado();
 }
@@ -237,6 +248,7 @@ function posicionar() {
     barra.setBounds({ x: 0, y: 0, width: LARGURA_BARRA, height });
     caixa.setBounds(conteudo);
     for (const { view } of abas.values()) view?.setBounds(conteudo);
+    abas.get(config.ativa)?.encaixe?.posicionar(areaFisica());
 }
 
 function enviarEstado() {
@@ -255,19 +267,13 @@ function enviarEstado() {
 }
 
 function adicionarConta(tipo) {
-    // O serviço externo usa o login do Edge: uma segunda aba abriria a mesma conta.
-    const externoExistente = TIPOS[tipo].externo && config.contas.find((c) => c.tipo === tipo);
-    if (externoExistente) return abrirExterno(externoExistente);
     let n = 1;
     while (config.contas.some((c) => c.id === `${tipo}-${n}`)) n++;
     const conta = { id: `${tipo}-${n}`, tipo, nome: n === 1 ? TIPOS[tipo].nome : `${TIPOS[tipo].nome} ${n}` };
     config.contas.push(conta);
     criarAba(conta);
-    if (TIPOS[tipo].externo) {
-        salvarConfig();
-        enviarEstado();
-    }
-    escolher(conta.id);
+    salvarConfig();
+    mostrar(conta.id);
 }
 
 async function confirmar(mensagem, detalhe, botao) {
@@ -291,9 +297,16 @@ async function sairDaConta(id) {
         "Sair da conta",
     );
     if (!ok) return;
-    await aba.view.webContents.session.clearStorageData();
     esquecerMensagensDa(id);
-    void aba.view.webContents.loadURL(TIPOS[aba.conta.tipo].url);
+    if (aba.encaixe) {
+        await aba.encaixe.apagarPerfil();
+        aba.naoLidas = 0;
+        if (config.ativa === id) aba.encaixe.mostrar(areaFisica());
+        else aba.encaixe.iniciar();
+    } else {
+        await aba.view.webContents.session.clearStorageData();
+        void aba.view.webContents.loadURL(TIPOS[aba.conta.tipo].url);
+    }
     enviarEstado();
 }
 
@@ -306,6 +319,7 @@ async function removerAba(id) {
         "Remover",
     );
     if (!ok) return;
+    if (aba.encaixe) await aba.encaixe.descartar();
     if (aba.view) {
         await aba.view.webContents.session.clearStorageData();
         janela.contentView.removeChildView(aba.view);
@@ -320,16 +334,15 @@ async function removerAba(id) {
 function menuDaConta(id) {
     const aba = abas.get(id);
     if (!aba) return;
-    if (!aba.view) {
-        Menu.buildFromTemplate([
-            { label: "Abrir no navegador", click: () => abrirExterno(aba.conta) },
-            { type: "separator" },
-            { label: "Remover botão…", click: () => void removerAba(id) },
-        ]).popup({ window: janela });
-        return;
-    }
+    const recarregar = aba.encaixe
+        ? () => {
+              aba.encaixe.encerrar();
+              if (config.ativa === id) aba.encaixe.mostrar(areaFisica());
+              else aba.encaixe.iniciar();
+          }
+        : () => aba.view.webContents.reload();
     Menu.buildFromTemplate([
-        { label: "Recarregar", click: () => aba.view.webContents.reload() },
+        { label: "Recarregar", click: recarregar },
         { label: "Sair da conta…", click: () => void sairDaConta(id) },
         { type: "separator" },
         { label: "Remover aba…", click: () => void removerAba(id) },
@@ -377,6 +390,8 @@ function criarJanela() {
     mostrar(config.ativa ?? TODAS);
 
     janela.on("resize", posicionar);
+    // Ao passar para um monitor com outra escala, a área em pixels físicos muda.
+    janela.on("moved", posicionar);
     janela.on("focus", () => janela.flashFrame(false));
     // Fechar só esconde: o programa segue na bandeja recebendo as notificações.
     janela.on("close", (evento) => {
@@ -402,7 +417,7 @@ function criarBandeja() {
 // Só a barra lateral fala com o processo principal.
 const daBarra = (evento) => evento.sender === barra?.webContents;
 
-ipcMain.on("selecionar", (evento, id) => daBarra(evento) && typeof id === "string" && escolher(id));
+ipcMain.on("selecionar", (evento, id) => daBarra(evento) && typeof id === "string" && mostrar(id));
 ipcMain.on("menu-da-conta", (evento, id) => daBarra(evento) && typeof id === "string" && menuDaConta(id));
 ipcMain.on("adicionar", (evento) => daBarra(evento) && menuAdicionar());
 const daCaixa = (evento) => evento.sender === caixa?.webContents;
@@ -424,6 +439,7 @@ ipcMain.on("notificacao-clicada", (evento) => {
 app.on("second-instance", () => janela && mostrarJanela());
 app.on("before-quit", () => {
     saindo = true;
+    for (const aba of abas.values()) aba.encaixe?.encerrar();
     if (gravacaoPendente) {
         clearTimeout(gravacaoPendente);
         fs.writeFileSync(arquivoMensagens(), JSON.stringify({ vistasAte, mensagens }));
