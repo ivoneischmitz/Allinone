@@ -80,8 +80,8 @@ guarda dados, então precisa de uma VPS ou do seu PC com Docker. Veja a seção 
 1. Deixe o servidor acessível por **HTTPS** num domínio seu, ex.: `https://matrix.meudominio.com`. A
    página do Vercel é HTTPS e o navegador bloqueia chamadas a `http://`. O Synapse já libera CORS, então
    o app pode falar com ele de outro domínio.
-2. No Vercel: **Add New → Project**, importe este repositório e mantenha a raiz do projeto como diretório.
-   O `vercel.json` já define a instalação, o build e a pasta `web/dist`.
+2. No Vercel: **Add New → Project**, importe este repositório e escolha **`web`** como *Root Directory*.
+   O `web/vercel.json` já define a instalação, o build e as regras de rota.
 3. Em **Settings → Environment Variables**, crie:
    - `VITE_SERVIDOR` = `https://matrix.meudominio.com` (servidor sugerido no login)
    - `VITE_BOTS` (opcional) = JSON com os bots que fogem do padrão, ex.: `{"messenger":"facebookbot"}`.
