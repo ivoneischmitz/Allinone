@@ -2,6 +2,7 @@ const { app, BaseWindow, BrowserWindow, WebContentsView, Menu, Tray, dialog, ipc
 const { randomUUID } = require("node:crypto");
 const fs = require("node:fs");
 const path = require("node:path");
+const { ACHAR_CONVERSA, acharComEspera } = require("./conversa");
 const { Encaixe } = require("./encaixe");
 const { TIPOS, naoLidasDoTitulo } = require("./servicos");
 
@@ -132,9 +133,41 @@ function abrirMensagem(id) {
         salvarMensagens();
     }
     mostrar(aba.conta.id);
-    if (!mensagem.ref) return;
-    if (aba.encaixe) aba.encaixe.abrirNotificacao(mensagem.ref);
-    else aba.view.webContents.send("abrir-notificacao", mensagem.ref);
+    if (aba.encaixe) void aba.encaixe.abrirConversa(mensagem.titulo, mensagem.ref);
+    else void abrirConversaNaAba(aba.view.webContents, mensagem.titulo, mensagem.ref);
+}
+
+/**
+ * Clique de mouse pelo protocolo de depuração da própria aba: a página o recebe como clique real, e ele não
+ * depende de a janela estar com o foco (o sendInputEvent do Electron depende).
+ */
+async function clicarNaPagina(wc, { x, y }) {
+    const depurador = wc.debugger;
+    const jaLigado = depurador.isAttached();
+    try {
+        if (!jaLigado) depurador.attach("1.3");
+        for (const type of ["mouseMoved", "mousePressed", "mouseReleased"]) {
+            await depurador.sendCommand("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1 });
+        }
+    } catch {
+        // Aba fechando ou depurador ocupado: a aba já está aberta, só a conversa não.
+    } finally {
+        if (!jaLigado && depurador.isAttached()) depurador.detach();
+    }
+}
+
+/**
+ * Abre a conversa do contato: clica no nome dele na lista de conversas, como a pessoa clicaria. Sem achar o
+ * nome, repete o clique na notificação original, que só existe enquanto a página não recarregou.
+ */
+async function abrirConversaNaAba(wc, nome, ref) {
+    const ponto = nome && (await acharComEspera(() => wc.executeJavaScript(`${ACHAR_CONVERSA}(${JSON.stringify(nome)})`)));
+    if (ponto) return clicarNaPagina(wc, ponto);
+    if (ref) {
+        await wc
+            .executeJavaScript(`void window.__appMensagensAbertas?.get(${JSON.stringify(ref)})?.dispatchEvent(new Event("click"))`)
+            .catch(() => {});
+    }
 }
 
 async function limparMensagens() {

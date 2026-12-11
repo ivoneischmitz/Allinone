@@ -196,10 +196,15 @@ class Encaixe {
         this.vigiarTitulo();
     }
 
-    /** Abre a conversa de uma notificação copiada para "Todas", repetindo o clique nela. */
-    abrirNotificacao(ref) {
-        const sessao = this.refs?.get(ref);
-        if (sessao && this.processo) void this.canal.clicar(ref, sessao);
+    /**
+     * Abre a conversa de uma mensagem de "Todas": clica no nome do contato na lista de conversas; sem achar,
+     * repete o clique na notificação original, que só existe enquanto a página não recarregou.
+     */
+    async abrirConversa(nome, ref) {
+        if (!this.processo || !this.canal) return;
+        if (nome && (await this.canal.clicarConversa(nome))) return;
+        const sessao = ref && this.refs?.get(ref);
+        if (sessao) await this.canal.clicar(ref, sessao);
     }
 
     /** Põe o teclado no navegador, quando a aba dele está à vista. */

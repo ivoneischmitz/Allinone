@@ -1,6 +1,8 @@
 // Canal de depuração com o navegador encaixado, pelo --remote-debugging-pipe: duas pontas de pipe herdadas
 // pelo processo (3: o navegador lê, 4: o navegador escreve), sem porta de rede que outro programa alcance.
 // Cada mensagem é um JSON terminado por \0.
+const { ACHAR_CONVERSA, acharComEspera } = require("./conversa");
+
 const BINDING = "__appMensagensCdp";
 
 // Roda dentro das páginas do serviço, antes dos scripts delas: copia cada notificação para a caixa "Todas".
@@ -68,6 +70,7 @@ class CanalCdp {
         this.escrita = processo.stdio[3];
         this.proximoId = 0;
         this.pendentes = new Map();
+        this.paginas = new Set();
         this.recebido = "";
         this.escrita.on("error", () => {});
         processo.stdio[4].on("error", () => {});
@@ -115,6 +118,7 @@ class CanalCdp {
 
     async evento({ method, params, sessionId }) {
         if (method === "Target.attachedToTarget") return this.preparar(params);
+        if (method === "Target.detachedFromTarget") return void this.paginas.delete(params.sessionId);
         if (method === "Runtime.bindingCalled" && params.name === BINDING) {
             let dados;
             try {
@@ -135,6 +139,7 @@ class CanalCdp {
                 // Nas versões novas, cada aba é um alvo acima da página: é preciso descer até ela.
                 await this.enviar("Target.setAutoAttach", { autoAttach: true, waitForDebuggerOnStart: true, flatten: true }, s);
             } else if (targetInfo.type === "page" || targetInfo.type === "iframe") {
+                if (targetInfo.type === "page") this.paginas.add(s);
                 await this.enviar("Target.setAutoAttach", { autoAttach: true, waitForDebuggerOnStart: true, flatten: true }, s);
                 // O binding só aparece nos contextos com o domínio Runtime ligado.
                 await this.enviar("Runtime.enable", {}, s);
@@ -152,6 +157,34 @@ class CanalCdp {
         } finally {
             if (waitingForDebugger) await this.enviar("Runtime.runIfWaitingForDebugger", {}, s).catch(() => {});
         }
+    }
+
+    /** Clica no nome do contato na lista de conversas de uma das páginas abertas. Diz se achou. */
+    async clicarConversa(nome) {
+        let sessao;
+        const ponto = await acharComEspera(async () => {
+            for (const s of this.paginas) {
+                const resposta = await this.enviar(
+                    "Runtime.evaluate",
+                    { expression: `${ACHAR_CONVERSA}(${JSON.stringify(nome)})`, returnByValue: true },
+                    s,
+                ).catch(() => null);
+                if (resposta?.result?.value) {
+                    sessao = s;
+                    return resposta.result.value;
+                }
+            }
+            return null;
+        });
+        if (ponto) {
+            const s = sessao;
+            const { x, y } = ponto;
+            await this.enviar("Input.dispatchMouseEvent", { type: "mouseMoved", x, y }, s).catch(() => {});
+            await this.enviar("Input.dispatchMouseEvent", { type: "mousePressed", x, y, button: "left", clickCount: 1 }, s).catch(() => {});
+            await this.enviar("Input.dispatchMouseEvent", { type: "mouseReleased", x, y, button: "left", clickCount: 1 }, s).catch(() => {});
+            return true;
+        }
+        return false;
     }
 
     /** Repete o clique na notificação original: o próprio serviço abre a conversa. */

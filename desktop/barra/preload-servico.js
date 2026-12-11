@@ -7,19 +7,6 @@ contextBridge.exposeInMainWorld("__appMensagens", {
     nova: (dados) => ipcRenderer.send("notificacao-nova", dados),
 });
 
-// "Abrir" uma mensagem da caixa "Todas" repete o clique na notificação original:
-// o próprio serviço abre a conversa certa.
-ipcRenderer.on("abrir-notificacao", (_evento, ref) => {
-    try {
-        contextBridge.executeInMainWorld({
-            func: (ref) => window.__appMensagensAbertas?.get(ref)?.dispatchEvent(new Event("click")),
-            args: [ref],
-        });
-    } catch {
-        // Sem a API experimental, a aba do serviço abre, mas não a conversa.
-    }
-});
-
 try {
     contextBridge.executeInMainWorld({
         func: () => {
