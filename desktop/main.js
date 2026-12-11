@@ -390,6 +390,8 @@ function criarJanela() {
     mostrar(config.ativa ?? TODAS);
 
     janela.on("resize", posicionar);
+    // Ao voltar para a janela, o Electron põe o teclado nas abas dele: devolve ao navegador encaixado.
+    janela.on("focus", () => setTimeout(() => abas.get(config.ativa)?.encaixe?.focar(), 0));
     // Ao passar para um monitor com outra escala, a área em pixels físicos muda.
     janela.on("moved", posicionar);
     janela.on("focus", () => janela.flashFrame(false));

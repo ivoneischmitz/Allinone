@@ -26,6 +26,8 @@ function api() {
         ),
         DestroyWindow: user32.func("bool __stdcall DestroyWindow(intptr_t janela)"),
         PostMessageW: user32.func("bool __stdcall PostMessageW(intptr_t janela, uint32_t mensagem, uintptr_t w, intptr_t l)"),
+        AttachThreadInput: user32.func("int __stdcall AttachThreadInput(uint32_t de, uint32_t para, int juntar)"),
+        SetFocus: user32.func("intptr_t __stdcall SetFocus(intptr_t janela)"),
     };
     return win32;
 }
@@ -103,6 +105,7 @@ class Encaixe {
         this.area = null;
         this.titulo = "";
         this.moldura = 0;
+        this.filas = null;
         this.bordas = { esquerda: 0, topo: 0, direita: 0, baixo: 0 };
     }
 
@@ -134,6 +137,7 @@ class Encaixe {
             if (this.processo !== processo) return;
             this.processo = null;
             this.janela = 0;
+            this.soltarFilas();
             // Fechado por dentro (Ctrl+W): reabre se a aba está à vista. Se caiu logo ao abrir, não insiste.
             if (this.visivel && Date.now() - inicio > 10_000) this.iniciar();
         });
@@ -162,9 +166,24 @@ class Encaixe {
         w.SetWindowLongPtrW(janela, GWL_STYLE, ((estilo & ~SEM_MOLDURA) | WS_CHILD) >>> 0);
         w.SetParent(janela, this.moldura);
         w.ShowWindow(janela, SW_SHOW);
+        // Cada programa tem a sua fila de teclado: sem juntar as duas, o que se digita na aba não chega ao navegador.
+        const nosso = w.GetWindowThreadProcessId(this.opcoes.pai(), [0]);
+        const deles = w.GetWindowThreadProcessId(janela, [0]);
+        this.filas = nosso && deles && w.AttachThreadInput(nosso, deles, 1) ? [nosso, deles] : null;
         this.janela = janela;
         this.aplicar();
+        this.focar();
         this.vigiarTitulo();
+    }
+
+    /** Põe o teclado no navegador, quando a aba dele está à vista. */
+    focar() {
+        if (this.visivel && this.janela && api().IsWindow(this.janela)) api().SetFocus(this.janela);
+    }
+
+    soltarFilas() {
+        if (this.filas) api().AttachThreadInput(this.filas[0], this.filas[1], 0);
+        this.filas = null;
     }
 
     vigiarTitulo() {
@@ -192,6 +211,7 @@ class Encaixe {
         this.area = area;
         this.iniciar();
         this.aplicar();
+        this.focar();
     }
 
     esconder() {
@@ -233,6 +253,7 @@ class Encaixe {
         const janela = this.janela;
         this.processo = null;
         this.janela = 0;
+        this.soltarFilas();
         if (!processo || processo.exitCode !== null) return processo;
         const w = api();
         if (janela && w.IsWindow(janela)) {

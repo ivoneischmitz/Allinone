@@ -1,7 +1,7 @@
 {
   "name": "appmensagens-desktop",
   "productName": "AppMensagens",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "description": "WhatsApp, Telegram, Instagram, Messenger e Google Chat num programa só, cada um na sua aba.",
   "private": true,
   "main": "main.js",
