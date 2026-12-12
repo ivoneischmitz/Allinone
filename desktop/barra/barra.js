@@ -2,6 +2,7 @@ const lista = document.getElementById("contas");
 const todas = document.getElementById("todas");
 
 document.getElementById("adicionar").addEventListener("click", () => window.appMensagens.adicionar());
+document.getElementById("sobre").addEventListener("click", () => window.appMensagens.sobre());
 todas.addEventListener("click", () => window.appMensagens.selecionar("todas"));
 
 function contador(numero) {

@@ -472,6 +472,36 @@ function abrirRenomear(id) {
     void dialogoRenomear.loadFile(path.join(__dirname, "dialogo", "index.html"), { query: { nome: aba.conta.nome } });
 }
 
+let janelaSobre = null;
+
+function abrirSobre() {
+    if (janelaSobre) return janelaSobre.focus();
+    janelaSobre = new BrowserWindow({
+        parent: janela,
+        modal: true,
+        useContentSize: true,
+        width: 400,
+        height: 360,
+        resizable: false,
+        minimizable: false,
+        maximizable: false,
+        show: false,
+        title: "Sobre o AppMensagens",
+        icon: ICONE,
+        autoHideMenuBar: true,
+        webPreferences: { contextIsolation: true, sandbox: true },
+    });
+    janelaSobre.setMenu(null);
+    janelaSobre.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+    janelaSobre.webContents.on("will-navigate", (evento) => evento.preventDefault());
+    janelaSobre.once("ready-to-show", () => janelaSobre?.show());
+    janelaSobre.on("closed", () => {
+        janelaSobre = null;
+        abas.get(config.ativa)?.encaixe?.focar();
+    });
+    void janelaSobre.loadFile(path.join(__dirname, "sobre", "index.html"), { query: { versao: require("./package.json").version } });
+}
+
 function renomear(id, nome) {
     const aba = abas.get(id);
     const limpo = typeof nome === "string" ? nome.trim().slice(0, MAXIMO_NOME) : "";
@@ -571,6 +601,7 @@ function criarBandeja() {
     bandeja.setContextMenu(
         Menu.buildFromTemplate([
             { label: "Abrir AppMensagens", click: mostrarJanela },
+            { label: "Sobre o AppMensagens", click: () => (mostrarJanela(), abrirSobre()) },
             { type: "separator" },
             { label: "Sair", click: () => app.quit() },
         ]),
@@ -584,6 +615,7 @@ const daBarra = (evento) => evento.sender === barra?.webContents;
 ipcMain.on("selecionar", (evento, id) => daBarra(evento) && typeof id === "string" && mostrar(id));
 ipcMain.on("menu-da-conta", (evento, id) => daBarra(evento) && typeof id === "string" && menuDaConta(id));
 ipcMain.on("adicionar", (evento) => daBarra(evento) && menuAdicionar());
+ipcMain.on("sobre", (evento) => daBarra(evento) && abrirSobre());
 const daCaixa = (evento) => evento.sender === caixa?.webContents;
 const abaDoRemetente = (evento) => [...abas.values()].find((a) => a.view?.webContents === evento.sender);
 

@@ -1,8 +1,8 @@
 {
   "name": "appmensagens-desktop",
   "productName": "AppMensagens",
-  "version": "0.10.0",
-  "description": "WhatsApp, Telegram, Instagram, Messenger e Google Chat num programa só, cada um na sua aba.",
+  "version": "0.11.0",
+  "description": "WhatsApp, Telegram, Instagram, Messenger, Google Chat, Discord, Slack e Teams num programa só, cada um na sua aba.",
   "private": true,
   "main": "main.js",
   "scripts": {
@@ -24,6 +24,7 @@
       "barra/**",
       "caixa/**",
       "dialogo/**",
+      "sobre/**",
       "icone.png"
     ],
     "asarUnpack": [
@@ -36,7 +37,8 @@
       "oneClick": false,
       "allowToChangeInstallationDirectory": true,
       "shortcutName": "AppMensagens"
-    }
+    },
+    "copyright": "© 2026 Ivonei Schmitz. Todos os direitos reservados."
   },
   "devDependencies": {
     "electron": "45.7.0",
@@ -44,5 +46,6 @@
   },
   "dependencies": {
     "koffi": "3.5.0"
-  }
+  },
+  "author": "Ivonei Schmitz"
 }
