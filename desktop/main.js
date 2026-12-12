@@ -124,12 +124,15 @@ function esquecerMensagensDa(conta) {
     salvarMensagens();
 }
 
-function abrirMensagem(id) {
-    const mensagem = mensagens.find((m) => m.id === id);
+/** Abre a conversa de um grupo de mensagens de "Todas" (a primeira é a mais recente) e marca todas como lidas. */
+function abrirMensagem(ids) {
+    const grupo = ids.map((id) => mensagens.find((m) => m.id === id)).filter(Boolean);
+    const mensagem = grupo[0];
     const aba = mensagem && abas.get(mensagem.conta);
     if (!aba) return;
-    if (!mensagem.lida) {
-        mensagem.lida = true;
+    const naoLidas = grupo.filter((m) => !m.lida && m.conta === mensagem.conta);
+    if (naoLidas.length) {
+        for (const m of naoLidas) m.lida = true;
         salvarMensagens();
     }
     mostrar(aba.conta.id);
@@ -583,7 +586,10 @@ ipcMain.on("adicionar", (evento) => daBarra(evento) && menuAdicionar());
 const daCaixa = (evento) => evento.sender === caixa?.webContents;
 const abaDoRemetente = (evento) => [...abas.values()].find((a) => a.view?.webContents === evento.sender);
 
-ipcMain.on("abrir-mensagem", (evento, id) => daCaixa(evento) && typeof id === "string" && abrirMensagem(id));
+ipcMain.on("abrir-mensagem", (evento, ids) => {
+    const valido = Array.isArray(ids) && ids.length > 0 && ids.length <= MAXIMO_MENSAGENS && ids.every((id) => typeof id === "string");
+    if (daCaixa(evento) && valido) abrirMensagem(ids);
+});
 ipcMain.on("limpar-mensagens", (evento) => daCaixa(evento) && void limparMensagens());
 ipcMain.on("marcar-lidas", (evento) => daCaixa(evento) && marcarTodasComoLidas());
 ipcMain.on("renomear", (evento, nome) => {

@@ -24,6 +24,22 @@ function iniciais(nome) {
     return (nome.match(/\p{L}|\p{N}/gu) ?? ["?"]).slice(0, 2).join("").toUpperCase();
 }
 
+/**
+ * Junta as mensagens seguidas da mesma conversa (mesma conta e mesmo remetente, no mesmo dia), como o WhatsApp
+ * que manda "2 vídeos", "3 vídeos"... Cada grupo vem da mais recente para a mais antiga.
+ */
+function agrupar(mensagens) {
+    const grupos = [];
+    for (const m of mensagens) {
+        const anterior = grupos.at(-1)?.[0];
+        const mesma = anterior && anterior.conta === m.conta && anterior.titulo === m.titulo &&
+            rotuloDoDia(anterior.quando) === rotuloDoDia(m.quando);
+        if (mesma) grupos.at(-1).push(m);
+        else grupos.push([m]);
+    }
+    return grupos;
+}
+
 function desenharFiltros() {
     const tipos = [...new Map(ultimo.contas.map((c) => [c.tipo, c])).values()];
     const botao = (valor, texto, cor) => {
@@ -55,16 +71,21 @@ function desenharLista() {
     }
     const itens = [];
     let diaAnterior = "";
-    for (const m of visiveis) {
+    for (const grupo of agrupar(visiveis)) {
+        const m = grupo[0];
+        const naoLidas = grupo.filter((g) => !g.lida).length;
         const dia = rotuloDoDia(m.quando);
         if (dia !== diaAnterior) {
             itens.push(elemento("div", "dia", dia));
             diaAnterior = dia;
         }
-        const item = elemento("button", m.lida ? "mensagem" : "mensagem nao-lida");
-        item.dataset.id = m.id;
+        const item = elemento("button", naoLidas ? "mensagem nao-lida" : "mensagem");
+        item.dataset.ids = grupo.map((g) => g.id).join(" ");
         item.style.setProperty("--cor", m.cor);
-        item.title = m.lida ? `Abrir no ${m.nome}` : `Não lida · clique para abrir no ${m.nome}`;
+        const situacao = naoLidas ? (grupo.length > 1 ? `${naoLidas} não lida(s) · ` : "Não lida · ") : "";
+        item.title = `${situacao}Abrir no ${m.nome}`;
+        // As anteriores do grupo ficam na dica, da mais antiga para a mais recente.
+        if (grupo.length > 1) item.title += "\n\n" + grupo.slice(0, 10).reverse().map((g) => `${hora.format(g.quando)}  ${g.corpo}`).join("\n");
 
         const avatar = elemento("span", "avatar");
         if (m.icone) {
@@ -82,9 +103,10 @@ function desenharLista() {
         topo.append(
             elemento("span", "remetente", m.titulo || m.nome),
             elemento("span", "servico", variasContas || (m.nomeConta && m.nomeConta !== m.nome) ? m.nomeConta : m.nome),
-            elemento("time", "hora", hora.format(m.quando)),
         );
-        if (!m.lida) topo.append(elemento("span", "ponto"));
+        if (grupo.length > 1) topo.append(elemento("span", "quantos", `${grupo.length} mensagens`));
+        topo.append(elemento("time", "hora", hora.format(m.quando)));
+        if (naoLidas) topo.append(elemento("span", "ponto"));
         texto.append(topo, elemento("span", "corpo", m.corpo));
         item.append(avatar, texto);
         itens.push(item);
@@ -101,8 +123,8 @@ filtros.addEventListener("click", (evento) => {
 });
 
 lista.addEventListener("click", (evento) => {
-    const item = evento.target.closest("button[data-id]");
-    if (item) window.caixa.abrir(item.dataset.id);
+    const item = evento.target.closest("button[data-ids]");
+    if (item) window.caixa.abrir(item.dataset.ids.split(" "));
 });
 
 document.getElementById("limpar").addEventListener("click", () => window.caixa.limpar());
