@@ -1,38 +1,78 @@
-// Acha, na página do serviço, a conversa de um contato pelo nome: quem acabou de mandar mensagem está no
-// alto da lista de conversas, à esquerda, em todos os serviços (WhatsApp, Telegram, Messenger, Instagram,
-// Google Chat). Devolve o centro do nome, em pixels da página, para o programa clicar como a pessoa clicaria.
+// Acha, na página do serviço, a conversa de um contato pelo nome, na lista de conversas à esquerda (WhatsApp,
+// Telegram, Messenger, Instagram, Google Chat). Se o nome não está à vista, rola a lista procurando, como a
+// pessoa faria: a lista só desenha as conversas perto da parte visível. Devolve o centro do nome, em pixels da
+// página, para o programa clicar; null se a página ainda não tem tamanho; false se procurou e não achou.
 // O texto roda dentro da página: não pode usar nada deste módulo.
-const ACHAR_CONVERSA = `((nome) => {
+const ACHAR_CONVERSA = `(async (nome) => {
     const normalizar = (texto) => (texto ?? "").replace(/\\s+/g, " ").trim().toLocaleLowerCase();
     const alvo = normalizar(nome);
-    if (!alvo) return null;
-    const achados = [];
-    for (const el of document.querySelectorAll("span, div, a, h2, h3, p")) {
-        if (el.children.length > 3) continue;
-        // O título guarda o nome inteiro, inclusive com emoji, que no texto vira imagem.
-        if (normalizar(el.getAttribute("title")) !== alvo && normalizar(el.textContent) !== alvo) continue;
+    if (!alvo) return false;
+    if (!innerWidth || !innerHeight) return null;
+    const esperar = (ms) => new Promise((resolver) => setTimeout(resolver, ms));
+    // A lista de conversas: a área rolável mais à esquerda (à direita dela fica a conversa aberta, que também
+    // rola). Sem lista rolável (poucas conversas), vale a metade esquerda da página.
+    let lista = null;
+    for (const el of document.querySelectorAll("div, ul, nav, section")) {
+        if (el.scrollHeight <= el.clientHeight + 40 || el.clientHeight < 150) continue;
+        if (!/(auto|scroll)/.test(getComputedStyle(el).overflowY)) continue;
         const r = el.getBoundingClientRect();
-        // Só a lista de conversas: metade esquerda, à vista. O cabeçalho da conversa aberta fica à direita.
-        if (!r.width || !r.height || r.left > innerWidth * 0.5 || r.top < 0 || r.bottom > innerHeight) continue;
-        achados.push(r);
+        if (r.left > innerWidth * 0.5 || r.width > innerWidth * 0.75) continue;
+        const coluna = Math.round(r.left / 40), daLista = lista && Math.round(lista.getBoundingClientRect().left / 40);
+        if (!lista || coluna < daLista || (coluna === daLista && el.clientHeight > lista.clientHeight)) lista = el;
     }
-    // A lista de conversas é a coluna mais à esquerda; o cabeçalho da conversa aberta vem depois dela, mesmo
-    // quando fica mais alto. Dentro da mesma coluna, vale o mais alto: a conversa mais recente.
-    achados.sort((a, b) => Math.round(a.left / 40) - Math.round(b.left / 40) || a.top - b.top);
-    const r = achados[0];
-    return r ? { x: Math.round(r.left + Math.min(r.width, 120) / 2), y: Math.round(r.top + r.height / 2) } : null;
+    const achar = () => {
+        const achados = [];
+        for (const el of (lista ?? document).querySelectorAll("span, div, a, h2, h3, p")) {
+            if (el.children.length > 3) continue;
+            // O título guarda o nome inteiro, inclusive com emoji, que no texto vira imagem.
+            if (normalizar(el.getAttribute("title")) !== alvo && normalizar(el.textContent) !== alvo) continue;
+            const r = el.getBoundingClientRect();
+            if (r.width && r.height && r.left <= innerWidth * 0.5) achados.push({ el, r });
+        }
+        // Na coluna mais à esquerda, vale o mais alto: a conversa mais recente.
+        achados.sort((a, b) => Math.round(a.r.left / 40) - Math.round(b.r.left / 40) || a.r.top - b.r.top);
+        return achados[0];
+    };
+    const ponto = async (achado) => {
+        let r = achado.r;
+        if (r.top < 0 || r.bottom > innerHeight) {
+            achado.el.scrollIntoView({ block: "center" });
+            await esperar(300);
+            r = achado.el.getBoundingClientRect();
+        }
+        return { x: Math.round(r.left + Math.min(r.width, 120) / 2), y: Math.round(r.top + r.height / 2) };
+    };
+    let achado = achar();
+    if (achado) return ponto(achado);
+    if (!lista) return false;
+    const inicio = lista.scrollTop;
+    lista.scrollTop = 0;
+    for (let passo = 0; passo < 60; passo++) {
+        await esperar(250); // a lista desenha as conversas da parte nova
+        achado = achar();
+        if (achado) return ponto(achado);
+        const antes = lista.scrollTop;
+        lista.scrollTop += lista.clientHeight * 0.8;
+        if (lista.scrollTop === antes) {
+            await esperar(600); // no fim: a lista pode estar trazendo mais conversas
+            if (lista.scrollTop + lista.clientHeight >= lista.scrollHeight - 2) break;
+        }
+    }
+    lista.scrollTop = inicio;
+    return false;
 })`;
 
 const pausa = (ms) => new Promise((resolver) => setTimeout(resolver, ms));
 
 /**
- * A aba que estava escondida leva um instante para ganhar tamanho, e até lá nada está à vista:
- * tenta achar a conversa algumas vezes. `procurar` roda ACHAR_CONVERSA na página e devolve o ponto ou null.
+ * A aba que estava escondida leva um instante para ganhar tamanho: enquanto `procurar` (que roda
+ * ACHAR_CONVERSA na página) devolve null, tenta de novo. false é a resposta final: procurou e não achou.
  */
 async function acharComEspera(procurar, tentativas = 10) {
     for (let i = 0; i < tentativas; i++) {
         const ponto = await procurar().catch(() => null);
         if (ponto) return ponto;
+        if (ponto === false) return null;
         await pausa(200);
     }
     return null;

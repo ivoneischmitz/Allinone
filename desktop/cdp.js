@@ -163,18 +163,22 @@ class CanalCdp {
     async clicarConversa(nome) {
         let sessao;
         const ponto = await acharComEspera(async () => {
+            let resposta = null; // null: nenhuma página pronta ainda; false: procurou e não achou
             for (const s of this.paginas) {
-                const resposta = await this.enviar(
-                    "Runtime.evaluate",
-                    { expression: `${ACHAR_CONVERSA}(${JSON.stringify(nome)})`, returnByValue: true },
-                    s,
-                ).catch(() => null);
-                if (resposta?.result?.value) {
+                const valor = (
+                    await this.enviar(
+                        "Runtime.evaluate",
+                        { expression: `${ACHAR_CONVERSA}(${JSON.stringify(nome)})`, returnByValue: true, awaitPromise: true },
+                        s,
+                    ).catch(() => null)
+                )?.result?.value;
+                if (valor) {
                     sessao = s;
-                    return resposta.result.value;
+                    return valor;
                 }
+                if (valor === false) resposta = false;
             }
-            return null;
+            return resposta;
         });
         if (ponto) {
             const s = sessao;
