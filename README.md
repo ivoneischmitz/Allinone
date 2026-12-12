@@ -13,6 +13,9 @@ O projeto tem dois jeitos de juntar os mensageiros:
 Cada serviço (WhatsApp, Telegram, Instagram e Messenger) abre a versão web oficial numa aba. O login é
 o de sempre (no WhatsApp, ler o QR code) e fica guardado só neste computador. O Signal fica de fora porque
 não tem versão web.
+Discord, Slack e Microsoft Teams também abrem em aba, mas não vêm na primeira abertura: adicione pelo botão
+**+**. O Teams abre o endereço de conta corporativa ou de estudante (teams.microsoft.com); no Slack, o login
+por e-mail funciona, mas "Entrar com o Google" esbarra no mesmo bloqueio do Google a navegadores embutidos.
 Na tela de login do Instagram e do Messenger, o Windows pode abrir "Escolher uma chave de acesso": é a
 Meta oferecendo login por passkey. Cancele para entrar com senha.
 
@@ -29,7 +32,7 @@ cada notificação das páginas do Chat e libera as notificações para elas. Os
 
 Em quem já tinha o programa instalado, a aba aparece pelo **＋ → Adicionar Google Chat**.
 
-- **Instalar:** gere o instalador (abaixo) e rode `desktop\dist\AppMensagens Setup 0.9.0.exe`. O Windows
+- **Instalar:** gere o instalador (abaixo) e rode `desktop\dist\AppMensagens Setup 0.10.0.exe`. O Windows
   pode avisar que o editor é desconhecido, porque o instalador não tem assinatura digital.
 - **Todas as mensagens (☰):** uma caixa de entrada única. Cada mensagem nova aparece com o selo e a cor
   do serviço de onde veio (WA, TG, IG, FB, GC), e dá para filtrar por serviço. Clicar numa mensagem abre a aba do

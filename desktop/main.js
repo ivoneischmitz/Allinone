@@ -53,7 +53,8 @@ function lerConfig() {
             : [];
         return { contas, ativa: typeof lido.ativa === "string" ? lido.ativa : null };
     } catch {
-        return { contas: Object.entries(TIPOS).map(([tipo, t]) => ({ id: `${tipo}-1`, tipo, nome: t.nome })), ativa: null };
+        const iniciais = Object.entries(TIPOS).filter(([, t]) => !t.opcional);
+        return { contas: iniciais.map(([tipo, t]) => ({ id: `${tipo}-1`, tipo, nome: t.nome })), ativa: null };
     }
 }
 
