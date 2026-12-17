@@ -34,7 +34,7 @@ cada notificação das páginas do Chat e libera as notificações para elas. Os
 
 Em quem já tinha o programa instalado, a aba aparece pelo **＋ → Adicionar Google Chat**.
 
-- **Instalar:** gere o instalador (abaixo) e rode `desktop\dist\AppMensagens Setup 0.21.1.exe`. O Windows
+- **Instalar:** gere o instalador (abaixo) e rode `desktop\dist\AppMensagens Setup 0.22.0.exe`. O Windows
   pode avisar que o editor é desconhecido, porque o instalador não tem assinatura digital.
 - **Tela única (balão, no topo da barra):** o WhatsApp (todas as contas) e o Google Chat numa tela só, como se fossem
   um aplicativo.
@@ -113,6 +113,22 @@ Em quem já tinha o programa instalado, a aba aparece pelo **＋ → Adicionar G
     `%APPDATA%\AppMensagens\contas.json`, e o botão mantém um selo pequeno do serviço no canto (WA, GC…).
 - Links abrem no navegador padrão. O microfone (mensagem de voz) e as notificações são permitidos. A
   câmera, a localização e o resto ficam bloqueados.
+
+### No Mac
+
+O mesmo programa roda no Mac, com processador Apple ou Intel. As diferenças:
+
+- **Google Chat:** não encaixa na janela. O botão abre o Chat no navegador padrão, e as conversas dele não entram na
+  Tela única.
+- **Dados:** ficam em `~/Library/Application Support/AppMensagens`.
+- **Fechar a janela** deixa o programa no ícone do alto da tela. Clicar no Dock traz a janela de volta.
+
+**Gerar o instalador:** só dá no macOS. No GitHub, abra **Actions → Instalador do Mac → Run workflow**; no fim, baixe
+`instalador-mac` na página da execução. Num Mac, rode `npm run instalador-mac` em `desktop`.
+
+**Instalar:** abra o `.dmg` e arraste o AppMensagens para **Aplicativos**. O programa não tem a assinatura paga da Apple,
+e o Mac bloqueia a primeira abertura. Tente abrir, vá em **Ajustes do Sistema → Privacidade e Segurança** e clique em
+**Abrir Mesmo Assim**.
 
 ### Acesso do Claude (MCP)
 

@@ -11,6 +11,7 @@ const LARGURA_BARRA = 72;
 const ICONE = path.join(__dirname, "icone.png");
 const MAXIMO_MENSAGENS = 500;
 const ARGUMENTO_OCULTO = "--oculto";
+const NO_MAC = process.platform === "darwin";
 
 if (!app.requestSingleInstanceLock()) app.quit();
 
@@ -571,11 +572,13 @@ const CLICAR_PELA_PAGINA = `((x, y) => {
 const lerConversaAberta = (pagina, nome, limite) =>
     pagina.avaliar(`${LER_CONVERSA_ABERTA}(${JSON.stringify(nome)}, ${limite})`);
 
+const TECLA_DE_COMANDO = NO_MAC ? 4 : 2; // modificador do protocolo: Command no Mac, Ctrl no Windows
+
 /** Ctrl+A e Backspace na caixa com o foco: apaga o que está escrito nela. */
 async function apagarTudo(enviar) {
     // Ctrl+A pelo protocolo só seleciona com o comando junto (sem ele, a tecla chega mas não seleciona nada).
-    await enviar("Input.dispatchKeyEvent", { type: "keyDown", key: "a", code: "KeyA", windowsVirtualKeyCode: 65, modifiers: 2, commands: ["selectAll"] });
-    await enviar("Input.dispatchKeyEvent", { type: "keyUp", key: "a", code: "KeyA", windowsVirtualKeyCode: 65, modifiers: 2 });
+    await enviar("Input.dispatchKeyEvent", { type: "keyDown", key: "a", code: "KeyA", windowsVirtualKeyCode: 65, modifiers: TECLA_DE_COMANDO, commands: ["selectAll"] });
+    await enviar("Input.dispatchKeyEvent", { type: "keyUp", key: "a", code: "KeyA", windowsVirtualKeyCode: 65, modifiers: TECLA_DE_COMANDO });
     await enviar("Input.dispatchKeyEvent", { type: "keyDown", key: "Backspace", code: "Backspace", windowsVirtualKeyCode: 8 });
     await enviar("Input.dispatchKeyEvent", { type: "keyUp", key: "Backspace", code: "Backspace", windowsVirtualKeyCode: 8 });
 }
@@ -1694,7 +1697,7 @@ function abrirRenomear(id) {
         autoHideMenuBar: true,
         webPreferences: { preload: path.join(__dirname, "dialogo", "preload.js"), contextIsolation: true, sandbox: true },
     });
-    dialogoRenomear.setMenu(null);
+    dialogoRenomear.setMenu?.(null); // não existe no Mac
     dialogoRenomear.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
     dialogoRenomear.webContents.on("will-navigate", (evento) => evento.preventDefault());
     dialogoRenomear.once("ready-to-show", () => dialogoRenomear?.show());
@@ -1725,7 +1728,7 @@ function abrirConfiguracoes() {
         autoHideMenuBar: true,
         webPreferences: { preload: path.join(__dirname, "configuracoes", "preload.js"), contextIsolation: true, sandbox: true },
     });
-    janelaConfiguracoes.setMenu(null);
+    janelaConfiguracoes.setMenu?.(null); // não existe no Mac
     janelaConfiguracoes.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
     janelaConfiguracoes.webContents.on("will-navigate", (evento) => evento.preventDefault());
     janelaConfiguracoes.once("ready-to-show", () => janelaConfiguracoes?.show());
@@ -1797,7 +1800,8 @@ function mostrarJanela() {
 }
 
 function criarJanela() {
-    // Aberto pelo Windows ao entrar (--oculto), começa só na bandeja.
+    // Aberto pelo sistema ao entrar (--oculto no Windows; o Mac não passa argumentos), começa só na bandeja.
+    const oculto = NO_MAC ? app.getLoginItemSettings().wasOpenedAtLogin : process.argv.includes(ARGUMENTO_OCULTO);
     janela = new BaseWindow({
         width: 1280,
         height: 820,
@@ -1805,7 +1809,7 @@ function criarJanela() {
         minHeight: 480,
         title: "AppMensagens",
         icon: ICONE,
-        show: !process.argv.includes(ARGUMENTO_OCULTO),
+        show: !oculto,
     });
     janela.setMenu?.(null);
     // Janela que estava na bandeja e reapareceu: acorda as abas que ficam por baixo da tela única.
@@ -1874,9 +1878,13 @@ let esperaParaVoltar;
 
 function voltarParaTelaUnicaSeSaiu() {
     if (!config.voltarParaTelaUnica || saindo || janela.isFocused()) return;
-    const pid = processoEmPrimeiroPlano();
-    if (!pid || pid === process.pid) return;
-    if ([...abas.values()].some((aba) => aba.encaixe?.processo?.pid === pid)) return;
+    if (NO_MAC) {
+        if (app.isActive()) return;
+    } else {
+        const pid = processoEmPrimeiroPlano();
+        if (!pid || pid === process.pid) return;
+        if ([...abas.values()].some((aba) => aba.encaixe?.processo?.pid === pid)) return;
+    }
     if (config.ativa !== CONVERSAS) mostrar(CONVERSAS, { focar: false });
     // De volta ao começo: sem texto na pesquisa e no filtro "Tudo", a lista mostra todas as conversas.
     unificada?.webContents.send("ao-comeco");
@@ -1891,7 +1899,7 @@ function criarBandeja() {
             { label: "Configurações…", click: () => (mostrarJanela(), abrirConfiguracoes()) },
             { type: "separator" },
             {
-                label: "Iniciar com o Windows",
+                label: NO_MAC ? "Iniciar com o Mac" : "Iniciar com o Windows",
                 type: "checkbox",
                 checked: app.getLoginItemSettings({ args: [ARGUMENTO_OCULTO] }).openAtLogin,
                 click: (item) => app.setLoginItemSettings({ openAtLogin: item.checked, args: [ARGUMENTO_OCULTO] }),
@@ -1911,7 +1919,8 @@ function criarBandeja() {
             { label: "Sair", click: () => app.quit() },
         ]),
     );
-    bandeja.on("click", mostrarJanela);
+    // No Mac, o clique no ícone já abre o menu; a janela volta pelo menu ou pelo Dock.
+    if (!NO_MAC) bandeja.on("click", mostrarJanela);
 }
 
 // Só a barra lateral fala com o processo principal.
@@ -2054,6 +2063,7 @@ ipcMain.on("notificacao-clicada", (evento) => {
 });
 
 app.on("second-instance", () => janela && mostrarJanela());
+app.on("activate", () => janela && mostrarJanela()); // clique no Dock do Mac
 app.on("before-quit", () => {
     saindo = true;
     ponte?.parar();
