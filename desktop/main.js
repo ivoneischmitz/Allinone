@@ -13,7 +13,10 @@ const MAXIMO_MENSAGENS = 500;
 const ARGUMENTO_OCULTO = "--oculto";
 const NO_MAC = process.platform === "darwin";
 
-if (!app.requestSingleInstanceLock()) app.quit();
+// Já aberto: o outro traz a janela dele, e este sai sem criar nada. Com app.quit(), este ainda chegava a abrir
+// outra janela e a gravar por cima dos dados do primeiro.
+const primeiraInstancia = app.requestSingleInstanceLock();
+if (!primeiraInstancia) app.exit(0);
 
 // No Windows, o Chromium para de desenhar a janela que acha estar coberta (pelo navegador, pela janela encaixada do
 // Google Chat): as páginas dos serviços paravam no meio, a janela ficava em branco, a lista vinha vazia e os cliques
@@ -1460,8 +1463,51 @@ function criarAba(conta) {
     };
     wc.once("did-finish-load", () => setTimeout(aquecida, 3000));
     setTimeout(aquecida, 30_000);
-    void wc.loadURL(TIPOS[conta.tipo].url);
     abas.set(conta.id, aba);
+    carregarServico(aba);
+}
+
+const ESPERA_CARGA = 60_000;
+const ESPERA_NOVA_TENTATIVA = 10_000;
+const CARGA_INTERROMPIDA = -3; // ERR_ABORTED: outra navegação tomou o lugar, não é falha
+
+/**
+ * Abre a página do serviço e tenta de novo se ela falhar ou não começar a chegar: logo depois de o computador voltar
+ * da suspensão, a rede ainda não está de pé, e a aba ficava vazia até a pessoa recarregar.
+ */
+function carregarServico(aba) {
+    const wc = aba.view.webContents;
+    let espera;
+    let repetida = false;
+    const agendar = (funcao, ms) => {
+        clearTimeout(espera);
+        espera = setTimeout(() => !wc.isDestroyed() && funcao(), ms);
+    };
+    const tentar = () => {
+        agendar(() => {
+            repetida = true;
+            wc.stop();
+            tentar();
+        }, ESPERA_CARGA);
+        wc.loadURL(TIPOS[aba.conta.tipo].url).catch(() => {}); // a falha chega em did-fail-load
+    };
+    // Só a página que chegou de verdade: a de erro do navegador não passa por aqui.
+    wc.on("did-navigate", () => {
+        clearTimeout(espera);
+        if (!repetida) return;
+        repetida = false;
+        // A aba foi desenhada ainda vazia: precisa aparecer de novo para o serviço montar a lista.
+        wc.once("did-finish-load", () => {
+            aba.desenhada = false;
+            setTimeout(() => acordar(aba), 3000);
+        });
+    });
+    wc.on("did-fail-load", (_evento, codigo, _descricao, _url, principal) => {
+        if (!principal || codigo === CARGA_INTERROMPIDA) return;
+        repetida = true;
+        agendar(tentar, ESPERA_NOVA_TENTATIVA);
+    });
+    tentar();
 }
 
 /**
@@ -1511,6 +1557,8 @@ function mostrar(id, { focar = true } = {}) {
 
 function posicionar() {
     const { width, height } = janela.getContentBounds();
+    // Minimizada, a janela informa 0×0: as áreas zeradas ficavam assim ao restaurar, e a janela aparecia em branco.
+    if (!width || !height) return;
     const conteudo = { x: LARGURA_BARRA, y: 0, width: Math.max(0, width - LARGURA_BARRA), height };
     barra.setBounds({ x: 0, y: 0, width: LARGURA_BARRA, height });
     unificada.setBounds(conteudo);
@@ -1813,8 +1861,12 @@ function criarJanela() {
     });
     janela.setMenu?.(null);
     // Janela que estava na bandeja e reapareceu: acorda as abas que ficam por baixo da tela única.
-    janela.on("show", () => setTimeout(() => abas.forEach(acordar), 300));
-    janela.on("restore", () => setTimeout(() => abas.forEach(acordar), 300));
+    for (const evento of ["show", "restore"]) {
+        janela.on(evento, () => {
+            posicionar(); // a aba pode ter mudado com a janela minimizada
+            setTimeout(() => abas.forEach(acordar), 300);
+        });
+    }
 
     barra = new WebContentsView({
         webPreferences: { preload: path.join(__dirname, "barra", "preload.js"), contextIsolation: true, sandbox: true },
@@ -2076,6 +2128,7 @@ app.on("before-quit", () => {
 app.on("window-all-closed", () => app.quit());
 
 app.whenReady().then(() => {
+    if (!primeiraInstancia) return;
     app.setAppUserModelId("com.appmensagens.desktop");
     config = lerConfig();
     lerMensagens();
