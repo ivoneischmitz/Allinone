@@ -25,6 +25,9 @@ app.commandLine.appendSwitch("disable-features", "CalculateNativeWinOcclusion");
 app.commandLine.appendSwitch("disable-renderer-backgrounding");
 app.commandLine.appendSwitch("disable-background-timer-throttling");
 app.commandLine.appendSwitch("disable-backgrounding-occluded-windows");
+// Teto, em MB, das imagens já abertas guardadas na placa de vídeo: sem ele, as abas dos serviços, sempre vivas,
+// acumulavam centenas de MB. Passando disso, a imagem é aberta de novo quando reaparece.
+app.commandLine.appendSwitch("force-gpu-mem-discardable-limit-mb", "64");
 
 /** @type {BaseWindow} */
 let janela;
@@ -358,9 +361,10 @@ function sincronizarComLista(aba, leitura) {
     guardarListaDaTelaUnica(aba, conversas, leitura.inteira === true);
     const limite = Date.now() - CARENCIA;
     let mudou = false;
+    const porConversa = Map.groupBy(mensagens.filter((m) => m.conta === aba.conta.id), (m) => normalizar(m.titulo));
     for (const { nome, previa, naoLidas, silenciada } of conversas) {
         if (!nome) continue;
-        const daConversa = mensagens.filter((m) => m.conta === aba.conta.id && normalizar(m.titulo) === normalizar(nome));
+        const daConversa = porConversa.get(normalizar(nome)) ?? [];
         if (!naoLidas) {
             for (const m of daConversa) {
                 if (!m.lida && m.quando < limite) {
@@ -372,7 +376,7 @@ function sincronizarComLista(aba, leitura) {
         }
         // Já está nas recebidas: como não lida, ou com a mesma mensagem (que a pessoa marcou como lida aqui).
         if (daConversa.some((m) => !m.lida || mesmoTexto(m.corpo, previa))) continue;
-        mensagens.push({
+        const nova = {
             id: randomUUID(),
             conta: aba.conta.id,
             tipo: aba.conta.tipo,
@@ -385,7 +389,9 @@ function sincronizarComLista(aba, leitura) {
             lida: false,
             // Conversa silenciada no serviço entra nas recebidas, mas não faz piscar a barra de tarefas.
             ...(silenciada ? { silenciada: true } : {}),
-        });
+        };
+        mensagens.push(nova);
+        porConversa.set(normalizar(nome), [...daConversa, nova]);
         mudou = true;
     }
     if (!mudou) return;
@@ -1104,7 +1110,8 @@ function listaUnificada() {
         const etiqueta = etiquetaDa(conta);
         const base = { conta: conta.id, nomeConta: conta.nome, etiqueta, cor: TIPOS[conta.tipo].cor, sigla: TIPOS[conta.tipo].sigla };
         const daConta = mensagens.filter((m) => m.conta === conta.id && m.titulo);
-        const fotoDe = (nome) => daConta.findLast((m) => m.icone && normalizar(m.titulo) === normalizar(nome))?.icone ?? "";
+        const fotos = new Map(daConta.filter((m) => m.icone).map((m) => [normalizar(m.titulo), m.icone])); // fica a mais recente
+        const fotoDe = (nome) => fotos.get(normalizar(nome)) ?? "";
         const vistosNaLista = new Set();
         for (const c of aba.conversas ?? []) {
             if (!c.nome) continue;
@@ -1135,9 +1142,18 @@ function listaUnificada() {
     return itens.sort((a, b) => Number(a.ignorada) - Number(b.ignorada) || Number(b.importante) - Number(a.importante) || nova(b) - nova(a) || b.quando - a.quando);
 }
 
+/**
+ * Só com a tela única à frente e com alguma mudança: cada envio remonta a lista inteira, com as fotos, e as leituras
+ * de poucos em poucos segundos quase nunca trazem novidade. Ao voltar para ela, mostrar() envia o que mudou.
+ */
+let ultimaListaEnviada = "";
 function enviarListaUnificada() {
-    if (!unificada || unificada.webContents.isLoading()) return;
-    unificada.webContents.send("lista", { itens: listaUnificada(), aberta, abrirNoMensageiro: config.abrirNoMensageiro });
+    if (!unificada || unificada.webContents.isLoading() || config.ativa !== CONVERSAS) return;
+    const dados = { itens: listaUnificada(), aberta, abrirNoMensageiro: config.abrirNoMensageiro };
+    const texto = JSON.stringify(dados);
+    if (texto === ultimaListaEnviada) return;
+    ultimaListaEnviada = texto;
+    unificada.webContents.send("lista", dados);
 }
 
 /** A pessoa viu a conversa: ela deixa de contar como não lida na tela única. */
@@ -1885,6 +1901,7 @@ function criarJanela() {
     unificada.setVisible(false);
     janela.contentView.addChildView(unificada);
     unificada.webContents.on("did-finish-load", () => {
+        ultimaListaEnviada = "";
         enviarListaUnificada();
         ultimaConversaEnviada = "";
         void atualizarConversaAberta();
