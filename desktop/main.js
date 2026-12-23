@@ -2,7 +2,7 @@ const { app, BaseWindow, BrowserWindow, WebContentsView, Menu, Tray, clipboard, 
 const { randomUUID } = require("node:crypto");
 const fs = require("node:fs");
 const path = require("node:path");
-const { ACHAR_CONVERSA, ACHAR_PESQUISA, PRIMEIRO_RESULTADO, PONTO_DA_MENSAGEM, BOTAO_REAGIR, EMOJI_DA_REACAO, MAIS_REACOES, ROLAR_SELETOR, TOCAR_AUDIO, LER_CONVERSAS, LER_LISTA_INTEIRA, LISTA_NO_TOPO, LER_CONVERSA_ABERTA, acharComEspera, pausa } = require("./conversa");
+const { ACHAR_CONVERSA, ACHAR_PESQUISA, PRIMEIRO_RESULTADO, PONTO_DA_MENSAGEM, BOTAO_REAGIR, EMOJI_DA_REACAO, MAIS_REACOES, ROLAR_SELETOR, TOCAR_AUDIO, LER_CONVERSAS, LER_LISTA_INTEIRA, PARAR_LEITURA, LISTA_NO_TOPO, LER_CONVERSA_ABERTA, acharComEspera, pausa } = require("./conversa");
 const { Encaixe, processoEmPrimeiroPlano } = require("./encaixe");
 const { PonteMcp } = require("./ponte-mcp");
 const { TIPOS, naoLidasDoTitulo } = require("./servicos");
@@ -433,8 +433,16 @@ const LIMITE_LISTA_INTEIRA = 200;
 const INTERVALO_LISTA_INTEIRA = 10 * 60_000;
 function hojeLeListaInteira(aba) {
     if (!daTelaUnica(aba) || aba.encaixe || (aba.listaInteiraEm && Date.now() - aba.listaInteiraEm < INTERVALO_LISTA_INTEIRA)) return false;
-    const naFrente = config.ativa === aba.conta.id && janela?.isVisible() && !janela.isMinimized();
-    return !naFrente;
+    return !naFrente(aba);
+}
+
+/** A aba está à vista da pessoa: nada pode rolar a lista dela. */
+const naFrente = (aba) => config.ativa === aba.conta.id && janela?.isVisible() && !janela.isMinimized();
+
+/** A aba acabou de aparecer: a leitura que estiver rolando a lista dela para, e recomeça quando a aba sair da frente. */
+function pararLeituraNaFrente() {
+    const aba = abas.get(config.ativa);
+    if (aba?.view && naFrente(aba)) void aba.view.webContents.executeJavaScript(PARAR_LEITURA).catch(() => undefined);
 }
 
 /** @param {(aba: object) => boolean} [filtro] só as abas que passarem (a tela única lê as dela mais vezes). */
@@ -445,11 +453,11 @@ function lerListas(filtro = () => true) {
         // Uma leitura por vez em cada aba, e nunca no meio de um clique da tela única ou do Claude.
         if (aba.lendoLista) continue;
         aba.lendoLista = true;
-        const inteira = hojeLeListaInteira(aba);
-        // Com a pessoa olhando a aba, a lista fica como ela deixou; senão, sem pesquisa e no começo, para ler certo.
-        const naFrente = config.ativa === aba.conta.id && janela?.isVisible() && !janela.isMinimized();
+        let inteira = false;
         void naFila(aba, async () => {
-            if (!naFrente) await prepararLista(aba);
+            // Com a pessoa olhando a aba, a lista fica como ela deixou; senão, sem pesquisa e no começo, para ler certo.
+            if (!naFrente(aba)) await prepararLista(aba);
+            inteira = hojeLeListaInteira(aba); // só agora: na espera da fila, a aba pode ter ido para a frente
             return lerLista(aba, inteira ? LIMITE_LISTA_INTEIRA : 0);
         })
             .then((resultado) => {
@@ -1563,6 +1571,7 @@ function mostrar(id, { focar = true } = {}) {
     posicionar();
     if (destino?.encaixe && !painel) destino.encaixe.mostrar(areaFisica());
     if (focar) (painel ?? destino.view)?.webContents.focus();
+    pararLeituraNaFrente();
     salvarConfig();
     enviarEstado();
     if (id === CONVERSAS) {
@@ -1880,6 +1889,7 @@ function criarJanela() {
     for (const evento of ["show", "restore"]) {
         janela.on(evento, () => {
             posicionar(); // a aba pode ter mudado com a janela minimizada
+            pararLeituraNaFrente();
             setTimeout(() => abas.forEach(acordar), 300);
         });
     }
