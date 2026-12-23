@@ -417,7 +417,8 @@ function juntarNavegacao(aba, leitura) {
     const conversas = [];
     for (const c of leitura.conversas) {
         const antes = conhecidas.get(normalizar(c.nome));
-        if (antes) conversas.push({ ...antes, naoLidas: c.naoLidas ? Math.max(antes.naoLidas, 1) : 0 });
+        // Sem a hora de antes: ela é da mensagem anterior, e a coluna não mostra a da nova.
+        if (antes) conversas.push({ ...antes, hora: "", naoLidas: c.naoLidas ? Math.max(antes.naoLidas, 1) : 0 });
         else if (c.naoLidas) conversas.push(c);
     }
     return { conversas };
@@ -1030,26 +1031,69 @@ function etiquetaDa(conta) {
     return { texto: conta.nome, tipo: "sem-uso" };
 }
 
+const DIAS = [["dom", "sun"], ["seg", "mon"], ["ter", "tue"], ["qua", "wed"], ["qui", "thu"], ["sex", "fri"], ["sáb", "sab", "sat"]];
+const MESES = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
 /**
- * A hora que a lista do serviço mostra ("10:46", "Ontem", "sexta-feira", "12/12/2026") em milissegundos. A posição
- * na lista desempata as do mesmo dia: a lista já vem da mais recente para a mais antiga.
+ * O período que cabe na hora que a lista do serviço mostra: "10:46" é aquele minuto; "Ontem", "sexta-feira",
+ * "12/12/2026" e "12 de dez." são o dia inteiro. Devolve [começo, fim] em milissegundos, ou null.
  */
-function horaDaLista(texto, posicao) {
+function periodoDaLista(texto) {
     const t = (texto ?? "").trim().toLocaleLowerCase();
-    const dia = new Date();
-    dia.setHours(23, 59, 0, 0);
-    let achado = /^(\d{1,2}):(\d{2})/.exec(t);
-    if (achado) return new Date().setHours(Number(achado[1]), Number(achado[2]), 0, 0) - posicao;
-    if (/^(ontem|yesterday)$/.test(t)) return dia.getTime() - UM_DIA - posicao * 1000;
-    if (/^anteontem$/.test(t)) return dia.getTime() - 2 * UM_DIA - posicao * 1000;
-    const semana = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"].findIndex((d) => t.startsWith(d) || (d === "sáb" && t.startsWith("sab")));
-    if (semana >= 0) return dia.getTime() - (((dia.getDay() - semana + 7) % 7) || 7) * UM_DIA - posicao * 1000;
+    const agora = Date.now();
+    const hoje = new Date(agora);
+    const dia = (ano, mes, d) => [new Date(ano, mes, d).getTime(), new Date(ano, mes, d + 1).getTime() - 1];
+    const diasAtras = (n) => dia(hoje.getFullYear(), hoje.getMonth(), hoje.getDate() - n);
+    // Sem o ano, a data que ainda não chegou é do ano passado.
+    const semAno = (mes, d) => {
+        const periodo = dia(hoje.getFullYear(), mes, d);
+        return periodo[0] > agora ? dia(hoje.getFullYear() - 1, mes, d) : periodo;
+    };
+    let achado = /^(\d{1,2}):(\d{2})(?: ?([ap])\.? ?m)?/.exec(t);
+    if (achado) {
+        const hora = achado[3] ? (Number(achado[1]) % 12) + (achado[3] === "p" ? 12 : 0) : Number(achado[1]);
+        let minuto = new Date(agora).setHours(hora, Number(achado[2]), 0, 0);
+        // Logo depois da meia-noite, a lista ainda mostra a hora de ontem ("23:58").
+        if (minuto > agora + 5 * 60_000) minuto -= UM_DIA;
+        return [minuto, minuto + 59_999];
+    }
+    if (/^(agora|now)$/.test(t)) return [agora - 60_000, agora];
+    if (/^(hoje|today)$/.test(t)) return diasAtras(0);
+    if (/^(ontem|yesterday)$/.test(t)) return diasAtras(1);
+    if (t === "anteontem") return diasAtras(2);
+    achado = /^(\d+) ?(min|m|h|d|sem|w)\.?$/.exec(t);
+    if (achado) {
+        const unidade = { min: 60_000, m: 60_000, h: 60 * 60_000, d: UM_DIA, sem: 7 * UM_DIA, w: 7 * UM_DIA }[achado[2]];
+        const fim = agora - Number(achado[1]) * unidade;
+        return [fim - unidade, fim];
+    }
     achado = /^(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?$/.exec(t);
     if (achado) {
-        const ano = achado[3] ? (achado[3].length === 2 ? 2000 + Number(achado[3]) : Number(achado[3])) : dia.getFullYear();
-        return new Date(ano, Number(achado[2]) - 1, Number(achado[1]), 23, 59).getTime() - posicao * 1000;
+        const [d, mes] = [Number(achado[1]), Number(achado[2]) - 1];
+        return achado[3] ? dia(achado[3].length === 2 ? 2000 + Number(achado[3]) : Number(achado[3]), mes, d) : semAno(mes, d);
     }
+    achado = /^(\d{1,2}) de (\p{L}{3})/u.exec(t);
+    if (achado && MESES.includes(achado[2])) return semAno(MESES.indexOf(achado[2]), Number(achado[1]));
+    const semana = DIAS.findIndex((nomes) => nomes.some((n) => t.startsWith(n)));
+    if (semana >= 0) return diasAtras((hoje.getDay() - semana + 7) % 7 || 7);
     return null;
+}
+
+/**
+ * Quando foi a última mensagem da conversa. Manda a hora que o serviço mostra; o que o programa já sabia (o instante
+ * da notificação, por exemplo) só fica se couber nela, porque desempata dentro do mesmo minuto ou dia. Sem isso, a
+ * posição na lista desempata: ela já vem da mais recente para a mais antiga.
+ */
+function quandoFoi(hora, posicao, { antes, mudou, primeira }) {
+    const agora = Date.now();
+    const periodo = periodoDaLista(hora);
+    if (!periodo) {
+        if (antes === undefined) return primeira ? agora - posicao * 60_000 : agora;
+        return mudou ? agora : antes;
+    }
+    const cabe = (quando) => quando >= periodo[0] - 60_000 && quando <= periodo[1] + 60_000; // relógios um pouco diferentes
+    if (mudou && cabe(agora)) return agora;
+    if (antes !== undefined && cabe(antes)) return antes;
+    return Math.min(periodo[1], agora) - posicao;
 }
 
 /**
@@ -1059,17 +1103,13 @@ function horaDaLista(texto, posicao) {
 function guardarListaDaTelaUnica(aba, conversas, inteira) {
     if (!daTelaUnica(aba)) return;
     const antes = new Map((aba.conversas ?? []).map((c) => [normalizar(c.nome), c]));
-    const agora = Date.now();
     conversas.forEach((c, posicao) => {
         if (!c.nome) return;
         const chave = chaveDaConversa(aba.conta.id, c.nome);
         const anterior = antes.get(normalizar(c.nome));
-        // Vista pela primeira vez: vale a hora que a lista mostra. Se não der para ler a hora, a posição na lista;
-        // e uma conversa que aparece no alto depois da primeira leitura acabou de chegar.
-        if (!atividade.has(chave)) {
-            const primeira = !aba.conversas || inteira;
-            atividade.set(chave, (primeira && horaDaLista(c.hora, posicao)) || (primeira ? agora - posicao * 60_000 : agora));
-        } else if (anterior && (c.naoLidas > anterior.naoLidas || (c.previa && c.previa !== anterior.previa))) atividade.set(chave, agora);
+        const primeira = !aba.conversas || inteira;
+        const mudou = anterior ? c.naoLidas > anterior.naoLidas || Boolean(c.previa && c.previa !== anterior.previa) : !primeira;
+        atividade.set(chave, quandoFoi(c.hora, posicao, { antes: atividade.get(chave), mudou, primeira }));
         // Lida no celular ou na própria aba: o desconto de "vista aqui" não vale mais.
         if (!c.naoLidas) vistas.delete(chave);
     });
@@ -1143,11 +1183,9 @@ function listaUnificada() {
             itens.push({ ...base, nome: m.titulo, previa: m.corpo, naoLidas: m.lida ? 0 : 1, quando: m.quando, foto: m.icone ?? "", importante, ignorada });
         }
     }
-    // Como no WhatsApp, pela hora: importantes no topo; depois as conversas com mensagem nova (a silenciada não sobe);
-    // depois as demais. Em cada grupo, a novidade mais recente primeiro, de qualquer conta.
-    // As ignoradas, no fim (a tela só mostra no filtro "Ignoradas").
-    const nova = (item) => Number(item.naoLidas > 0 && !item.silenciada && !item.ignorada);
-    return itens.sort((a, b) => Number(a.ignorada) - Number(b.ignorada) || Number(b.importante) - Number(a.importante) || nova(b) - nova(a) || b.quando - a.quando);
+    // Pela data e hora, a mais recente em cima, de qualquer conta, lida ou não. Só as importantes (estrela) ficam
+    // antes; as ignoradas, no fim (a tela só mostra no filtro "Ignoradas").
+    return itens.sort((a, b) => Number(a.ignorada) - Number(b.ignorada) || Number(b.importante) - Number(a.importante) || b.quando - a.quando);
 }
 
 /**

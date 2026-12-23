@@ -34,7 +34,7 @@ cada notificação das páginas do Chat e libera as notificações para elas. Os
 
 Em quem já tinha o programa instalado, a aba aparece pelo **＋ → Adicionar Google Chat**.
 
-- **Instalar:** gere o instalador (abaixo) e rode `desktop\dist\AppMensagens Setup 0.22.3.exe`. O Windows
+- **Instalar:** gere o instalador (abaixo) e rode `desktop\dist\AppMensagens Setup 0.22.4.exe`. O Windows
   pode avisar que o editor é desconhecido, porque o instalador não tem assinatura digital.
 - **Tela única (balão, no topo da barra):** o WhatsApp (todas as contas) e o Google Chat numa tela só, como se fossem
   um aplicativo.
@@ -53,12 +53,11 @@ Em quem já tinha o programa instalado, a aba aparece pelo **＋ → Adicionar G
     Shift+Enter quebra a linha.
   - **Tiques:** nas suas mensagens do WhatsApp, o estado vem do próprio WhatsApp: 🕓 enviando, ✓ enviada,
     ✓✓ entregue e ✓✓ azul lida.
-  - **Ordem:** pela hora, como no WhatsApp, de qualquer conta. Primeiro as conversas importantes; logo abaixo, as
-    com mensagem não lida (a silenciada no WhatsApp não sobe); depois as demais. Em cada grupo, a mais recente
-    vem primeiro, e a conversa lida continua no lugar da hora da última mensagem.
+  - **Ordem:** pela data e hora da última mensagem, a mais recente em cima, de qualquer conta, lida ou não. Só as
+    conversas importantes ficam antes.
   - **Importantes:** a estrela (☆), que aparece ao passar o mouse na conversa ou no topo dela, marca a conversa
-    como importante. Ela fica sempre no topo da lista, mesmo sem mensagem nova. Entre as importantes, as com mensagem
-    nova vêm antes. A marcação fica guardada em `contas.json`.
+    como importante. Ela fica sempre no topo da lista, mesmo sem mensagem nova. Entre as importantes, a
+    mais recente vem antes. A marcação fica guardada em `contas.json`.
   - **Ignorar:** o sino cortado (🔕), ao lado da estrela, tira a conversa da lista. Ela não conta como nova nem faz
     piscar a barra de tarefas. O filtro **Ignoradas** mostra essas conversas, para desfazer.
   - **Menções:** num grupo, digitar `@` abre a lista das pessoas; escolha com as setas e Enter (ou Tab) ou com o
